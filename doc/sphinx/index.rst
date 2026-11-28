@@ -10,7 +10,8 @@ A serial build is also available.
 * :doc:`installation`: prerequisites, serial and MPI builds, examples, and
   integration with your project.
 * :doc:`Tutorial <tutorial>`: write VTKHDF files and view the results in ParaView.
-* :doc:`reference`: writer interfaces, dataset types, and reader compatibility.
+* :doc:`User Manual <reference>`: writer interfaces, dataset types, and reader
+  compatibility.
 
 .. toctree::
    :hidden:
@@ -18,4 +19,4 @@ A serial build is also available.
 
    installation
    Tutorial <tutorial>
-   reference
+   User Manual <reference>

@@ -19,7 +19,7 @@ required only for parallel builds.
 
 * [Installation Guide](https://fvtkhdf.readthedocs.io/page/installation.html):
   prerequisites, building, testing, and project integration.
-* [Reference Manual](https://fvtkhdf.readthedocs.io/page/reference.html):
+* [User Manual](https://fvtkhdf.readthedocs.io/page/reference.html):
   writer interfaces, dataset types, and reader compatibility.
 
 ## Dataset Support
@@ -63,7 +63,7 @@ use the latest stable release of ParaView.
 | HyperTreeGrid | ParaView 6.2+ (VTK 9.7+) |
 | Dataset attribute designations (`Scalars`, `Vectors`, `Tensors`, `GlobalIds`, etc.) | ParaView 6.2+ (VTK 9.7+); older readers ignore these designations |
 
-See the [reference manual](https://fvtkhdf.readthedocs.io/page/reference.html) for
+See the [User Manual](https://fvtkhdf.readthedocs.io/page/reference.html) for
 format-specific reader limitations and workarounds.
 
 ## Installation

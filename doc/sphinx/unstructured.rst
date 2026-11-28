@@ -385,3 +385,10 @@ Static point and cell datasets are not allowed in this mode.
 
 This is the most general mode. Point counts, cell counts, connectivity, and
 geometry may all vary from one step to the next.
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   vtk_cell_types
+   stitching

@@ -12,7 +12,8 @@ In the signatures below, ``file`` denotes a standalone writer or a typed block
 pointer returned by a :doc:`composite file writer <composite>`. Field data belongs
 to that simple VTK dataset; the composite file itself has no field-data write
 interface.
-See :doc:`overview` for the available standalone writer types and modules.
+See :ref:`dataset-types-and-writers` for the available standalone writer
+types and modules.
 
 Values and Interpretation
 -------------------------

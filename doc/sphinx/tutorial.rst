@@ -8,7 +8,7 @@ ParaView to inspect what we wrote. The exercises cover a basic selection of
 dataset types and writer features, and each includes a complete Fortran
 program.
 The :repo:`example directory <example/README.md>` shows additional features
-in complete programs, and the :doc:`reference manual <reference>`
+in complete programs, and the :doc:`User Manual <reference>`
 describes the available dataset types and writer interfaces in detail.
 
 To build the programs, you’ll need CMake 3.28 or newer, an installed
@@ -947,5 +947,5 @@ Next steps
 We’ve written and inspected VTKHDF files for four grid types, from a
 single snapshot to time series written by two MPI processes. The
 :repo:`example programs <example/README.md>` demonstrate more writer
-features and additional dataset types, and the :doc:`reference manual
-<reference>` describes the writer interfaces and their options.
+features and additional dataset types, and the :doc:`User Manual <reference>`
+describes the writer interfaces and their options.

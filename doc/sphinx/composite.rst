@@ -1,9 +1,10 @@
-Composite Datasets
+MultiBlock and PDC
 ==================
 
-A composite dataset is a collection of named simple VTK datasets in one file.
-Its blocks may have different dataset types and writer modes. Each block has
-its own mesh and point, cell, and field data; all temporal blocks share one
+The MultiBlockDataSet (MB) and PartitionedDataSetCollection (PDC) writers
+share an interface for writing collections of named simple VTK datasets in
+one file. Blocks may have different dataset types and writer modes. Each block
+has its own mesh and point, cell, and field data. All temporal blocks share one
 timeline.
 
 Choosing the VTK Representation
@@ -27,11 +28,10 @@ representation you want VTK's ``vtkHDFReader`` to produce:
 
 The file type specifies the composite dataset type recorded in the VTKHDF file.
 
-The two file types have identical APIs. Switching composite file types changes only
-the module and file type declarations; all subsequent block creation, mesh and
-data writes, time stepping, flushing, and closing calls stay the same. The
-choice does not change how mesh and data contributions are distributed among
-MPI ranks.
+Switching composite file types changes only the module and file type
+declarations; all subsequent block creation, mesh and data writes, time
+stepping, flushing, and closing calls stay the same. The choice does not
+change how mesh and data contributions are distributed among MPI ranks.
 
 For MultiBlockDataSet output, declare:
 
