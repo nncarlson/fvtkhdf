@@ -19,6 +19,8 @@ required only for parallel builds.
 
 * [Installation Guide](https://fvtkhdf.readthedocs.io/page/installation.html):
   prerequisites, building, testing, and project integration.
+* [Tutorial](https://fvtkhdf.readthedocs.io/page/tutorial.html):
+  getting started with fVTKHDF through step-by-step Fortran examples.
 * [User Manual](https://fvtkhdf.readthedocs.io/page/reference.html):
   writer interfaces, dataset types, and reader compatibility.
 
