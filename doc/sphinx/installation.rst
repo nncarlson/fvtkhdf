@@ -28,10 +28,23 @@ with a compatible MPI installation for parallel builds. Use the same Fortran
 compiler for fVTKHDF and your application. For parallel builds, MPI's Fortran
 interface must also have been built with that compiler.
 
-Configure, build, test, and install
-===================================
+Getting the source
+==================
 
-Get the source:
+Download a release tarball
+--------------------------
+
+Download the ``fvtkhdf-X.Y.Z.tar.gz`` asset for the desired version from the
+`GitHub Releases page <https://github.com/nncarlson/fvtkhdf/releases>`_.
+Replace ``X.Y.Z`` with that version when unpacking the archive:
+
+.. code-block:: console
+
+   tar -xzf fvtkhdf-X.Y.Z.tar.gz
+   cd fvtkhdf-X.Y.Z
+
+Clone the repository
+--------------------
 
 .. code-block:: console
 
@@ -40,6 +53,11 @@ Get the source:
 
 The default branch contains the latest development sources. To build a
 release, check out its release tag before configuring.
+
+Configure, build, test, and install
+===================================
+
+Run the following commands from the source directory for either method.
 
 Choose one of the following configurations. Both enable the supplied examples
 and set the installation prefix; replace ``/path/to/install`` with your desired
@@ -105,7 +123,7 @@ The configurations above set ``BUILD_EXAMPLES=ON``. To enable examples in an
 existing build, reconfigure it with that option and rebuild. Executables are
 placed in the build's ``example/`` directory.
 
-From the repository root, run the static UnstructuredGrid example using the
+From the source directory, run the static UnstructuredGrid example using the
 configuration you built:
 
 .. code-block:: console
