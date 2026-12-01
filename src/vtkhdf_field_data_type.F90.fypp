@@ -88,7 +88,7 @@ contains
     call this%reserve_name(name, external_name, internal_name, index)
     select rank (data)
     rank (0)
-      INSIST(.not.as_vector_)
+      INSIST(.not.as_vector_, 'Scalar field data cannot be written as vectors')
       call h5_write_dataset(ctx, this%group_id, internal_name, [data], root=0)
     rank (1)
       if (as_vector_) then
@@ -97,10 +97,10 @@ contains
         call h5_write_dataset(ctx, this%group_id, internal_name, data, root=0)
       end if
     rank (2)
-      INSIST(.not.as_vector_)
+      INSIST(.not.as_vector_, 'Rank-two field data cannot be written as vectors')
       call h5_write_dataset(ctx, this%group_id, internal_name, data, root=0)
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Field data array rank must be 0, 1, or 2')
     end select
     call h5_write_data_name_attr(ctx, this%group_id, internal_name, external_name)
 
@@ -134,28 +134,28 @@ contains
     ${decl}$, intent(in) :: data(..)
     logical, intent(in), optional :: as_vector
     logical :: as_vector_
-    INSIST(allocated(this%vars))
-    INSIST(index >= 1 .and. index <= size(this%vars))
+    INSIST(allocated(this%vars), 'No temporal field data is registered')
+    INSIST(index >= 1 .and. index <= size(this%vars), 'Temporal field data handle index is out of range')
     as_vector_ = .false.
     if (present(as_vector)) as_vector_ = as_vector
     associate (var => this%vars(index))
-      INSIST(var%is_temporal)
-      INSIST(.not.var%wrote_this_step)
-      INSIST(var%type_id == ${h5type}$)
+      INSIST(var%is_temporal, 'Field data handle must refer to a temporal dataset')
+      INSIST(.not.var%wrote_this_step, 'Temporal field data was already written in this step')
+      INSIST(var%type_id == ${h5type}$, 'Field data type differs from its registered type')
       select rank (data)
       rank (0)
-        INSIST(.not.as_vector_)
+        INSIST(.not.as_vector_, 'Scalar field data cannot be written as vectors')
         var%ncomp = 1
         var%tuples = 1
       rank (1)
         var%ncomp = merge(size(data),1,as_vector_)
         var%tuples = merge(1,size(data),as_vector_)
       rank (2)
-        INSIST(.not.as_vector_)
+        INSIST(.not.as_vector_, 'Rank-two field data cannot be written as vectors')
         var%ncomp = size(data,1)
         var%tuples = size(data,2)
       rank default
-        INSIST(.false.)
+        INSIST(.false., 'Field data array rank must be 0, 1, or 2')
       end select
       var%offset = var%next_offset
       call h5_append_field_data(ctx, this%group_id, var%internal_name, data, var%ncomp, var%tuples)

@@ -1,8 +1,8 @@
 
 #ifdef NDEBUG
-# define ASSERT(x) !! assert( x )
+# define ASSERT(condition, message) !! assert( condition )
 #else
-# define ASSERT(x) if(.not.(x)) call vtkhdf_assert(__FILE__,__LINE__)
+# define ASSERT(condition, message) if(.not.(condition)) call vtkhdf_assert(__FILE__,__LINE__,message)
 #endif
 
-#define INSIST(x) if(.not.(x)) call vtkhdf_assert(__FILE__,__LINE__)
+#define INSIST(condition, message) if(.not.(condition)) call vtkhdf_assert(__FILE__,__LINE__,message)

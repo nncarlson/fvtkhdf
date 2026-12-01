@@ -91,11 +91,11 @@ contains
     integer :: ierr
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%geometry_writable())
-    ASSERT(this%ctx%identical([${kind}$]))
+    INSIST(this%geometry_writable(), 'A defined grid and a writable geometry snapshot are required')
+    ASSERT(this%ctx%identical([${kind}$]), 'Rectilinear coordinate types differ across ranks')
     dims = this%point_dimensions()
     if (this%ctx%rank == 0) then
-      INSIST(all([size(x,kind=int64),size(y,kind=int64),size(z,kind=int64)] == dims))
+      INSIST(all([size(x,kind=int64),size(y,kind=int64),size(z,kind=int64)] == dims), 'Coordinate lengths must match the grid')
     end if
 
     call err_ctx%capture
@@ -109,13 +109,13 @@ contains
       else
 #:for axis in ['X','Y','Z']
         dataset_id = H5Dopen(this%root(), '${axis}$Coordinates')
-        INSIST(this%ctx%global_all(dataset_id >= 0))
+        INSIST(this%ctx%global_all(dataset_id >= 0), 'H5Dopen failed for ${axis}$Coordinates')
         type_id = H5Dget_type(dataset_id)
-        INSIST(H5Tequal(type_id, ${h5type}$) > 0)
+        INSIST(H5Tequal(type_id, ${h5type}$) > 0, 'Coordinate type changed between writes')
         ierr = H5Tclose(type_id)
         ierr = H5Dclose(dataset_id)
 #:endfor
-        INSIST(all(this%coordinate_offsets <= huge(0_int64)-dims))
+        INSIST(all(this%coordinate_offsets <= huge(0_int64)-dims), 'Rectilinear coordinate offsets overflow int64')
         this%coordinate_offsets = this%coordinate_offsets + dims
       end if
 #:for axis in ['X','Y','Z']

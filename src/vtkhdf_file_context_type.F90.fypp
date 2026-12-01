@@ -69,7 +69,7 @@ contains
     integer :: ierr
     if (this%id < 0) return ! no owned file or communicator
     ierr = H5Fclose(this%id)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Fclose failed for the VTKHDF file')
     this%id = H5I_INVALID_HID
     call this%ctx%free()
   end subroutine
@@ -77,9 +77,9 @@ contains
   subroutine flush(this)
     class(vtkhdf_file_context), intent(in) :: this
     integer :: ierr
-    INSIST(this%id >= 0)
+    INSIST(this%id >= 0, 'Flushing requires an open VTKHDF file')
     ierr = H5Fflush(this%id, H5F_SCOPE_LOCAL)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Fflush failed for the VTKHDF file')
   end subroutine
 
 end module

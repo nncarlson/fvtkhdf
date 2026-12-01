@@ -210,23 +210,23 @@ contains
 
     mode_ = VTKHDF_STATIC
     if (present(mode)) mode_ = mode
-    ASSERT(ctx%identical([mode_]))
-    INSIST(this%supports_mode(mode_))
+    ASSERT(ctx%identical([mode_]), 'Writer mode differs across ranks')
+    INSIST(this%supports_mode(mode_), 'Writer does not support the requested mode')
     this%allow_geometry_change = mode_ >= VTKHDF_MOVING_MESH
 
     if (present(data_chunk_bytes)) this%data_chunk_bytes = data_chunk_bytes
-    ASSERT(ctx%identical([this%data_chunk_bytes]))
-    INSIST(this%data_chunk_bytes > 0)
+    ASSERT(ctx%identical([this%data_chunk_bytes]), 'Data chunk size differs across ranks')
+    INSIST(this%data_chunk_bytes > 0, 'Data chunk size must be positive')
 
     this%root_id = H5Gcreate(loc_id, name)
-    INSIST(ctx%global_all(this%root_id >= 0))
+    INSIST(ctx%global_all(this%root_id >= 0), 'H5Gcreate failed for the structured dataset group')
 
     call h5_write_attr(ctx, this%root_id, 'Version', vtkhdf_version)
     call h5_write_attr(ctx, this%root_id, 'Type', this%dataset_type())
 
 #:for loc, group in locations
     this%${loc}$_data%group_id = H5Gcreate(this%root_id, '${group}$')
-    INSIST(ctx%global_all(this%${loc}$_data%group_id >= 0))
+    INSIST(ctx%global_all(this%${loc}$_data%group_id >= 0), 'H5Gcreate failed for ${group}$')
 #:endfor
 
     if (mode_ == VTKHDF_STATIC) then
@@ -235,7 +235,7 @@ contains
     end if
 
     this%steps_id = H5Gcreate(this%root_id, 'Steps')
-    INSIST(ctx%global_all(this%steps_id >= 0))
+    INSIST(ctx%global_all(this%steps_id >= 0), 'H5Gcreate failed for Steps')
 
     this%nsteps = 0
     call h5_write_attr(ctx, this%steps_id, 'NSteps', this%nsteps)
@@ -246,10 +246,10 @@ contains
 
 #:for loc, group in locations
     this%${loc}$_data%offsets_id = H5Gcreate(this%steps_id, '${group}$Offsets')
-    INSIST(ctx%global_all(this%${loc}$_data%offsets_id >= 0))
+    INSIST(ctx%global_all(this%${loc}$_data%offsets_id >= 0), 'H5Gcreate failed for ${group}$Offsets')
 #:endfor
     this%field_data%sizes_id = H5Gcreate(this%steps_id, 'FieldDataSizes')
-    INSIST(ctx%global_all(this%field_data%sizes_id >= 0))
+    INSIST(ctx%global_all(this%field_data%sizes_id >= 0), 'H5Gcreate failed for FieldDataSizes')
 
     call err_ctx%restore(0)
 
@@ -277,7 +277,7 @@ contains
     class(vtkhdf_structured_base), intent(inout) :: this
     integer, intent(in) :: index
     character(*), intent(in) :: name
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Setting a name requires an open structured writer')
     call h5_write_attr(this%ctx, this%root_id, 'Index', index)
     call h5_write_attr(this%ctx, this%root_id, 'Name', name)
   end subroutine
@@ -288,23 +288,23 @@ contains
     logical, intent(in), optional :: geometry_pending
     integer(int64) :: total
     integer :: j
-    INSIST(this%root_id >= 0)
-    INSIST(.not.this%logical_grid_defined)
-    ASSERT(this%ctx%identical(reshape(point_bounds,[6])))
-    INSIST(all(point_bounds(:,2) >= point_bounds(:,1)))
+    INSIST(this%root_id >= 0, 'Defining the grid requires an open structured writer')
+    INSIST(.not.this%logical_grid_defined, 'The logical grid is already defined')
+    ASSERT(this%ctx%identical(reshape(point_bounds,[6])), 'Logical grid point bounds differ across ranks')
+    INSIST(all(point_bounds(:,2) >= point_bounds(:,1)), 'Upper point bounds must be at least the lower bounds')
     this%bounds(:,:,POINT) = point_bounds
     this%bounds(:,:,CELL) = point_bounds
     this%active = point_bounds(:,2) > point_bounds(:,1)
-    INSIST(any(this%active)) ! one-, two-, or three-dimensional grids
+    INSIST(any(this%active), 'At least one grid axis must contain more than one point')
     where (this%active) this%bounds(:,2,CELL) = point_bounds(:,2) - 1
     this%dims(:,POINT) = int(point_bounds(:,2),int64) - int(point_bounds(:,1),int64) + 1
     this%dims(:,CELL) = max(1_int64, this%dims(:,POINT)-1)
     ! VTK represents each axis dimension using a C int. Products and file
     ! offsets are wider; reject overflow before any multiplication.
-    INSIST(all(this%dims(:,POINT) <= int(huge(0_int32),int64)))
+    INSIST(all(this%dims(:,POINT) <= int(huge(0_int32),int64)), 'Grid dimensions exceed the int32 limit')
     total = 1
     do j = 1, 3
-      INSIST(this%dims(j,POINT) <= huge(total)/total)
+      INSIST(this%dims(j,POINT) <= huge(total)/total, 'Grid point count overflows int64')
       total = total * this%dims(j,POINT)
     end do
     this%logical_grid_defined = .true.
@@ -331,12 +331,12 @@ contains
     type(vtkhdf_${loc}$_data_handle) :: var
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%root_id >= 0 .and. this%logical_grid_defined)
-    ASSERT(this%ctx%identical(trim(name)))
-    ASSERT(this%ctx%identical([merge(1,0,present(attribute))]))
-    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]))
+    INSIST(this%root_id >= 0 .and. this%logical_grid_defined, 'Writing mesh data requires an open writer and a defined grid')
+    ASSERT(this%ctx%identical(trim(name)), 'Mesh data name differs across ranks')
+    ASSERT(this%ctx%identical([merge(1,0,present(attribute))]), 'Mesh data attribute presence differs across ranks')
+    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]), 'Mesh data type differs across ranks')
     ncomp = ${'1' if rank == 3 else 'size(array,1)'}$
-    ASSERT(this%ctx%identical([ncomp, ${rank}$]))
+    ASSERT(this%ctx%identical([ncomp, ${rank}$]), 'Mesh data rank or component count differs across ranks')
     call this%reserve_${loc}$_data_name(name, external_name, internal_name, new_index)
     call this%create_${loc}$_var(new_index, ${h5type}$, int(storage_size(array)/8,int64), &
         ncomp, ${'.false.' if rank == 3 else '.true.'}$)
@@ -359,8 +359,8 @@ contains
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%root_id >= 0)
-    ASSERT(this%ctx%identical(trim(name)))
+    INSIST(this%root_id >= 0, 'Writing field data requires an open structured writer')
+    ASSERT(this%ctx%identical(trim(name)), 'Field data name differs across ranks')
     call this%field_data%write(this%ctx, name, data, as_vector, this%data_chunk_bytes, &
         max(0,this%nsteps-merge(1,0,this%step_open)))
     call err_ctx%restore(0)
@@ -385,10 +385,10 @@ contains
 
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%nsteps == 0)
-    ASSERT(this%ctx%identical(trim(name)))
-    ASSERT(this%ctx%identical([merge(1,0,present(attribute))]))
-    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]))
+    INSIST(this%nsteps == 0, 'Register mesh data before time stepping starts')
+    ASSERT(this%ctx%identical(trim(name)), 'Mesh data name differs across ranks')
+    ASSERT(this%ctx%identical([merge(1,0,present(attribute))]), 'Mesh data attribute presence differs across ranks')
+    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]), 'Mesh data type differs across ranks')
 
     select rank (mold)
     rank (0)
@@ -398,11 +398,11 @@ contains
       ncomp = size(mold)
       vector = .true.
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Mesh data mold must be a rank-three or rank-four array')
     end select
 
-    ASSERT(this%ctx%identical([ncomp, merge(1,0,vector)]))
-    INSIST(this%logical_grid_defined)
+    ASSERT(this%ctx%identical([ncomp, merge(1,0,vector)]), 'Mesh data component count or vector layout differs across ranks')
+    INSIST(this%logical_grid_defined, 'Define the logical grid before registering mesh data')
     call this%reserve_${loc}$_data_name(name, external_name, internal_name, index, is_temporal=.true.)
     call this%create_${loc}$_var(index, ${h5type}$, int(storage_size(mold)/8,int64), &
         ncomp, vector)
@@ -423,9 +423,9 @@ contains
     type(vtkhdf_field_data_handle) :: handle
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%nsteps == 0)
-    ASSERT(this%ctx%identical(trim(name)))
-    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]))
+    INSIST(this%nsteps == 0, 'Register field data before time stepping starts')
+    ASSERT(this%ctx%identical(trim(name)), 'Field data name differs across ranks')
+    ASSERT(this%ctx%identical([${nums.index((kind,decl,h5type))}$]), 'Field data type differs across ranks')
     index = this%field_data%register_temporal(this%ctx, name, mold, &
         this%data_chunk_bytes)
     call handle%set(index, this%root_id)
@@ -470,7 +470,7 @@ contains
     ${decl}$, intent(in) :: data(..)
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%step_open)
+    INSIST(this%step_open, 'Writing temporal field data requires an open step')
     call err_ctx%capture
     call this%field_data%write_temporal(this%ctx, var%index(this%root_id), data, as_vector)
     call err_ctx%restore(0)
@@ -488,7 +488,7 @@ contains
 
     call err_ctx%capture
 
-    INSIST(this%nsteps >= 0)
+    INSIST(this%nsteps >= 0, 'Starting a step requires a temporal writer')
     if (this%step_open) call this%finalize_time_step
 
     this%nsteps = this%nsteps + 1
@@ -518,8 +518,8 @@ contains
     integer :: j
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%step_open)
-    INSIST(this%logical_grid_defined .and. this%geometry_written)
+    INSIST(this%step_open, 'Ending a step requires an open step')
+    INSIST(this%logical_grid_defined .and. this%geometry_written, 'Define the grid and write geometry before ending a step')
 
     call err_ctx%capture
 
@@ -528,7 +528,7 @@ contains
       do j = 1, size(this%${loc}$_data%vars)
         associate (var => this%${loc}$_data%vars(j))
           if (var%is_temporal) then
-            INSIST(var%next_offset > 0) ! A temporal mesh field needs an initial snapshot.
+            INSIST(var%next_offset > 0, 'Temporal mesh field needs an initial snapshot')
           end if
         end associate
       end do
@@ -578,8 +578,8 @@ contains
     integer(int64), intent(in) :: value_bytes
     logical, intent(in) :: vector
     integer(hsize_t), allocatable :: dims(:), maxdims(:)
-    INSIST(this%logical_grid_defined)
-    INSIST(ncomp > 0)
+    INSIST(this%logical_grid_defined, 'Define the logical grid before creating a mesh dataset')
+    INSIST(ncomp > 0, 'Mesh data component count must be positive')
     associate (var => this%${loc}$_data%vars(index))
       var%type_id = type_id
       var%ncomp = ncomp
@@ -614,15 +614,15 @@ contains
     integer, intent(in) :: index, ncomp
     integer(hid_t), intent(in) :: type_id
     logical, intent(in) :: vector
-    INSIST(this%logical_grid_defined)
-    INSIST(allocated(this%${loc}$_data%vars))
-    INSIST(index >= 1 .and. index <= size(this%${loc}$_data%vars))
-    ASSERT(this%ctx%identical([index, ncomp, merge(1,0,vector)]))
+    INSIST(this%logical_grid_defined, 'Writing mesh data requires a defined logical grid')
+    INSIST(allocated(this%${loc}$_data%vars), 'No mesh data is registered for this association')
+    INSIST(index >= 1 .and. index <= size(this%${loc}$_data%vars), 'Mesh data handle index is out of range')
+    ASSERT(this%ctx%identical([index, ncomp, merge(1,0,vector)]), 'Mesh handle or component layout differs across ranks')
     associate (var => this%${loc}$_data%vars(index))
-      INSIST(var%type_id == type_id)
-      INSIST(ncomp == var%ncomp .and. (vector .eqv. var%is_vector))
+      INSIST(var%type_id == type_id, 'Mesh data type differs from its registered type')
+      INSIST(ncomp == var%ncomp .and. (vector .eqv. var%is_vector), 'Component layout differs from registered mesh data')
       if (var%is_temporal) then
-        INSIST(this%geometry_written .and. this%step_open)
+        INSIST(this%geometry_written .and. this%step_open, 'Temporal mesh data requires an open step and written geometry')
         if (.not.var%wrote_this_step) then
           call h5_reserve_snapshot(this%ctx, var%dataset_id, var%offset)
           var%next_offset = var%offset + 1
@@ -722,9 +722,9 @@ contains
     if (.not.empty) then
       valid = all(bounds(:,1) >= int(this%bounds(:,1,association),int64)) .and. &
           all(bounds(:,2) <= int(this%bounds(:,2,association),int64))
-      INSIST(valid)
+      INSIST(valid, 'Write bounds extend outside the logical grid')
       valid = all(bounds(:,1) >= origin) .and. all(bounds(:,2) < origin + spatial_shape)
-      INSIST(valid)
+      INSIST(valid, 'Write bounds extend outside the input array')
       mem_start = bounds(:,1) - origin
       mem_count = bounds(:,2) - bounds(:,1) + 1
       file_origin = bounds(:,1) - int(this%bounds(:,1,association),int64)

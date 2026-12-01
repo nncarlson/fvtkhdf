@@ -56,7 +56,7 @@ contains
     integer :: ierr
     reference = value
     call MPI_Bcast(reference, size(value), ${mpi_type}$, 0, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Bcast failed during rank agreement check')
     same = this%global_all(all(reference == value))
 #:endif
   end function
@@ -78,7 +78,7 @@ contains
     end if
     reference = value
     call MPI_Bcast(reference, n, MPI_CHARACTER, 0, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Bcast failed during rank agreement check')
     same = this%global_all(reference == value)
 #:endif
   end function
@@ -93,7 +93,7 @@ contains
     integer, intent(in) :: comm
     integer :: ierr
     call MPI_Comm_dup(comm, this%comm, ierr)
-    INSIST(ierr == 0)
+    INSIST(ierr == 0, 'MPI_Comm_dup failed for the writer communicator')
     call MPI_Comm_rank(this%comm, this%rank, ierr)
     call MPI_Comm_size(this%comm, this%size, ierr)
   end subroutine
@@ -120,7 +120,7 @@ contains
     integer :: local, global, ierr
     local = merge(1, 0, mask) ! 1 is T, 0 is F
     call MPI_Allreduce(local, global, 1, MPI_INTEGER, MPI_MAX, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Allreduce failed for global_any')
     global_any = (global == 1)
   #:endif
   end function
@@ -135,7 +135,7 @@ contains
     integer :: local, global, ierr
     local = merge(1, 0, mask) ! 1 is T, 0 is F
     call MPI_Allreduce(local, global, 1, MPI_INTEGER, MPI_MIN, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Allreduce failed for global_all')
     global_all = (global == 1)
   #:endif
   end function
@@ -172,9 +172,9 @@ contains
     recv = send
   #:else
     integer :: ierr
-    INSIST(size(send) == size(recv))
+    INSIST(size(send) == size(recv), 'MPI_Allreduce send and receive arrays must have equal sizes')
     call MPI_Allreduce(send, recv, size(send), MPI_INT32_T, MPI_MIN, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Allreduce failed while computing global minima')
   #:endif
   end subroutine
 
@@ -186,9 +186,9 @@ contains
     recv = send
   #:else
     integer :: ierr
-    INSIST(size(send) == size(recv))
+    INSIST(size(send) == size(recv), 'MPI_Allreduce send and receive arrays must have equal sizes')
     call MPI_Allreduce(send, recv, size(send), MPI_INT64_T, MPI_MIN, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Allreduce failed while computing global minima')
   #:endif
   end subroutine
 
@@ -201,7 +201,7 @@ contains
   #:else
     integer :: ierr
     call MPI_Scan(send, recv, 1, MPI_INT64_T, MPI_SUM, this%comm, ierr)
-    INSIST(ierr == MPI_SUCCESS)
+    INSIST(ierr == MPI_SUCCESS, 'MPI_Scan failed while computing dataset write offsets')
   #:endif
   end subroutine
 
@@ -216,9 +216,9 @@ contains
     integer :: stat
     ! Return a data transfer property list configured for collective I/O
     dxpl = H5Pcreate(H5P_DATASET_XFER)
-    INSIST(dxpl > 0)
+    INSIST(dxpl > 0, 'H5Pcreate failed for dataset transfer properties')
     stat = H5Pset_dxpl_mpio(dxpl, H5FD_MPIO_COLLECTIVE)
-    INSIST(stat == 0)
+    INSIST(stat == 0, 'H5Pset_dxpl_mpio failed to enable collective transfers')
   #:endif
   end subroutine
 

@@ -10,8 +10,8 @@ import sys
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--assertion", required=True, action="append",
-                        help="unique text identifying an allowed assertion's source line; repeat for alternatives")
+    parser.add_argument("--message", required=True, action="append",
+                        help="literal message of an expected assertion; repeat for alternatives")
     parser.add_argument("--diagnostic-glob",
                         help="read per-rank diagnostic files if MPI abort loses captured output")
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -25,15 +25,16 @@ def main():
     # Fypp preserves template line numbers. Resolve the location from source so
     # adding lines above the assertion does not invalidate the expected result.
     source_lines = args.source.read_text().splitlines()
-    locations = []
+    expected = []
     patterns = []
-    for assertion in args.assertion:
-        lines = [number for number, line in enumerate(source_lines, 1) if assertion in line]
+    for message in args.message:
+        literal = "'" + message.replace("'", "''") + "'"
+        lines = [number for number, line in enumerate(source_lines, 1) if literal in line]
         if len(lines) != 1:
-            parser.error(f"--assertion {assertion!r} must identify exactly one source line")
-        location = f"{args.source.name}:{lines[0]}"
-        locations.append(location)
-        patterns.append(rf"Panic! Assertion failed at [^\r\n]*{re.escape(location)}(?!\d)")
+            parser.error(f"--message {message!r} must identify exactly one source line")
+        diagnostic = f"{args.source.name}:{lines[0]}: {message}"
+        expected.append(diagnostic)
+        patterns.append(rf"Panic! Assertion failed at [^\r\n]*{re.escape(diagnostic)}$")
 
     if args.diagnostic_glob:
         # Never accept a diagnostic left by an earlier invocation.
@@ -50,9 +51,9 @@ def main():
         sys.stderr.write("Expected assertion failure, but command exited successfully\n")
         return 1
     output = result.stdout + result.stderr + diagnostics
-    if not any(re.search(pattern, output) for pattern in patterns):
+    if not any(re.search(pattern, output, re.MULTILINE) for pattern in patterns):
         sys.stderr.write(diagnostics)
-        sys.stderr.write(f"Expected assertion at {' or '.join(locations)}; command exited {result.returncode}\n")
+        sys.stderr.write(f"Expected assertion at {' or '.join(expected)}; command exited {result.returncode}\n")
         return 1
     return 0
 

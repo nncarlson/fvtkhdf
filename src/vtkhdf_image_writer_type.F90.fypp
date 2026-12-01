@@ -69,9 +69,9 @@ contains
     matrix = reshape([1.0_real64,0.0_real64,0.0_real64, 0.0_real64,1.0_real64,0.0_real64, &
         0.0_real64,0.0_real64,1.0_real64],[3,3])
     if (present(direction)) matrix = real(direction,real64)
-    ASSERT(this%ctx%identical(real(origin,real64)))
-    ASSERT(this%ctx%identical(real(spacing,real64)))
-    ASSERT(this%ctx%identical(reshape(matrix,[9])))
+    ASSERT(this%ctx%identical(real(origin,real64)), 'Image origin differs across ranks')
+    ASSERT(this%ctx%identical(real(spacing,real64)), 'Image spacing differs across ranks')
+    ASSERT(this%ctx%identical(reshape(matrix,[9])), 'Image direction matrix differs across ranks')
     ! VTK interleaves the lower and upper bounds for each axis.
     call h5_write_attr(this%ctx, this%root(), 'WholeExtent', reshape(transpose(point_bounds),[6]))
     call h5_write_attr(this%ctx, this%root(), 'Origin', real(origin,real64))

@@ -1,10 +1,11 @@
-subroutine vtkhdf_assert(file, line)
+subroutine vtkhdf_assert(file, line, message)
 
   use vtkhdf_h5_c_binding
   use,intrinsic :: iso_fortran_env, only: error_unit
 
   character(*), intent(in) :: file
   integer, intent(in) :: line
+  character(*), intent(in) :: message
 
   character(10) :: rank_str
   integer :: ierr
@@ -25,7 +26,7 @@ subroutine vtkhdf_assert(file, line)
 #endif
 
   ierr = H5Eprint2(H5E_DEFAULT, c_null_ptr)
-  write(error_unit,'(/,4a,i0,a)') trim(rank_str), 'Panic! Assertion failed at ', file, ':', line
+  write(error_unit,'(/,4a,i0,2a)') trim(rank_str), 'Panic! Assertion failed at ', file, ':', line, ': ', message
   flush(error_unit)
 
 #ifdef USE_MPI

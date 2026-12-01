@@ -193,11 +193,11 @@ contains
 
     mode_ = VTKHDF_STATIC
     if (present(mode)) mode_ = mode
-    INSIST(VTKHDF_STATIC <= mode_ .and. mode_ <= VTKHDF_DYNAMIC_MESH)
+    INSIST(VTKHDF_STATIC <= mode_ .and. mode_ <= VTKHDF_DYNAMIC_MESH, 'Unsupported unstructured writer mode')
 
     this%data_chunk_bytes = 128_int64*1024
     if (present(data_chunk_bytes)) this%data_chunk_bytes = data_chunk_bytes
-    INSIST(this%data_chunk_bytes > 0)
+    INSIST(this%data_chunk_bytes > 0, 'Data chunk size must be positive')
 
     this%is_temporal = (mode_ > VTKHDF_STATIC)
     this%allow_geometry_change = (mode_ >= VTKHDF_MOVING_MESH)
@@ -206,38 +206,38 @@ contains
 
     this%ctx = ctx
 
-    INSIST(this%ctx%global_all(loc_id >= 0))
+    INSIST(this%ctx%global_all(loc_id >= 0), 'Unstructured writer requires a valid parent HDF5 object')
 
     this%root_id = H5Gcreate(loc_id, name)
-    INSIST(this%ctx%global_all(this%root_id >= 0))
+    INSIST(this%ctx%global_all(this%root_id >= 0), 'H5Gcreate failed for the unstructured dataset group')
 
     call h5_write_attr(this%ctx, this%root_id, 'Version', vtkhdf_version)
     call h5_write_attr(this%ctx, this%root_id, 'Type', 'UnstructuredGrid')
 
     this%cell_data%group_id = H5Gcreate(this%root_id, 'CellData')
-    INSIST(this%ctx%global_all(this%cell_data%group_id >= 0))
+    INSIST(this%ctx%global_all(this%cell_data%group_id >= 0), 'H5Gcreate failed for CellData')
 
     this%point_data%group_id = H5Gcreate(this%root_id, 'PointData')
-    INSIST(this%ctx%global_all(this%point_data%group_id >= 0))
+    INSIST(this%ctx%global_all(this%point_data%group_id >= 0), 'H5Gcreate failed for PointData')
 
     this%field_data%group_id = H5Gcreate(this%root_id, 'FieldData')
-    INSIST(this%ctx%global_all(this%field_data%group_id >= 0))
+    INSIST(this%ctx%global_all(this%field_data%group_id >= 0), 'H5Gcreate failed for FieldData')
 
     if (this%is_temporal) then
       this%steps_id = H5Gcreate(this%root_id, 'Steps')
-      INSIST(this%ctx%global_all(this%steps_id >= 0))
+      INSIST(this%ctx%global_all(this%steps_id >= 0), 'H5Gcreate failed for Steps')
 
       this%cell_data%offsets_id = H5Gcreate(this%steps_id, 'CellDataOffsets')
-      INSIST(this%ctx%global_all(this%cell_data%offsets_id >= 0))
+      INSIST(this%ctx%global_all(this%cell_data%offsets_id >= 0), 'H5Gcreate failed for CellDataOffsets')
 
       this%point_data%offsets_id = H5Gcreate(this%steps_id, 'PointDataOffsets')
-      INSIST(this%ctx%global_all(this%point_data%offsets_id >= 0))
+      INSIST(this%ctx%global_all(this%point_data%offsets_id >= 0), 'H5Gcreate failed for PointDataOffsets')
 
       this%field_data%offsets_id = H5Gcreate(this%steps_id, 'FieldDataOffsets')
-      INSIST(this%ctx%global_all(this%field_data%offsets_id >= 0))
+      INSIST(this%ctx%global_all(this%field_data%offsets_id >= 0), 'H5Gcreate failed for FieldDataOffsets')
 
       this%field_data%sizes_id = H5Gcreate(this%steps_id, 'FieldDataSizes')
-      INSIST(this%ctx%global_all(this%field_data%sizes_id >= 0))
+      INSIST(this%ctx%global_all(this%field_data%sizes_id >= 0), 'H5Gcreate failed for FieldDataSizes')
 
       this%nsteps = 0
       call h5_write_attr(this%ctx, this%steps_id, 'NSteps', this%nsteps)
@@ -289,7 +289,7 @@ contains
     class(vtkhdf_unstructured_writer), intent(inout) :: this
     integer, intent(in) :: index
     character(*), intent(in) :: name
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Setting a name requires an open unstructured writer')
     call h5_write_attr(this%ctx, this%root_id, 'Index', index)
     call h5_write_attr(this%ctx, this%root_id, 'Name', name)
   end subroutine
@@ -305,7 +305,7 @@ contains
     integer(int8), intent(in) :: types(:)
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Setting the index requires an open unstructured writer')
     call this%write_mesh_geometry(points)
     call this%write_mesh_topology(cnode, xcnode, types)
     call err_ctx%restore(0)
@@ -333,27 +333,27 @@ contains
     logical :: define_datasets
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0)
-    INSIST(.not.this%mesh_locked)
+    INSIST(this%root_id >= 0, 'Writing topology requires an open unstructured writer')
+    INSIST(.not.this%mesh_locked, 'Write topology before point or cell data')
 
     call err_ctx%capture
 
     if (this%ncell_tot > 0) then ! topology was previously written
-      INSIST(this%allow_topology_change)  ! it is allowed to change
-      INSIST(.not.this%topology_written_this_step) ! but at most once per step
+      INSIST(this%allow_topology_change, 'The writer mode does not allow topology changes')
+      INSIST(.not.this%topology_written_this_step, 'Topology was already written in this step')
     end if
 
     this%ncell = size(types, kind=int64)
 
-    INSIST(size(xcnode, kind=int64) == this%ncell+1)
-    INSIST(size(cnode, kind=int64) == xcnode(this%ncell+1)-1)
-    INSIST(minval(cnode) >= 1)
+    INSIST(size(xcnode, kind=int64) == this%ncell+1, 'Connectivity offsets must contain one entry per cell plus one')
+    INSIST(size(cnode, kind=int64) == xcnode(this%ncell+1)-1, 'Connectivity length must match the final cell offset minus one')
+    INSIST(minval(cnode) >= 1, 'Connectivity point indices must be one-based')
 
     this%maxval_cnode = maxval(cnode) ! for later sanity checking against this%nnode
 
     define_datasets = (this%ncell_tot <= 0)
     call this%ctx%global_sum(this%ncell, this%ncell_tot)
-    INSIST(this%ncell_tot > 0)
+    INSIST(this%ncell_tot > 0, 'The mesh must contain at least one cell across all ranks')
 
     !this%npart = this%ctx%size ! see 0-sized part NB above
     call this%ctx%global_sum(merge(1, 0, this%ncell>0), this%npart)
@@ -383,8 +383,9 @@ contains
     this%topology_defined = .true.
 
     if (this%geometry_written_this_step) then ! mesh is known complete; check structural validity
-      INSIST(this%ctx%global_all(this%maxval_cnode <= this%nnode))
-      INSIST(this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0))) ! see 0-sized part NB
+      INSIST(this%ctx%global_all(this%maxval_cnode <= this%nnode), 'Connectivity references a point outside the local part')
+      ! See the note on zero-sized parts.
+      INSIST(this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0)), 'Empty parts require zero points and cells')
     else if (this%geometry_defined) then ! invalidate an incompatible pre-existing geometry
       this%geometry_defined = this%ctx%global_all(this%maxval_cnode <= this%nnode) .and. &
           this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0)) ! see 0-sized part NB
@@ -464,21 +465,21 @@ contains
     ${rdecl}$ :: point(size(points,dim=1))
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0)
-    INSIST(.not.this%mesh_locked)
+    INSIST(this%root_id >= 0, 'Writing geometry requires an open unstructured writer')
+    INSIST(.not.this%mesh_locked, 'Write geometry before point or cell data')
 
     call err_ctx%capture
 
     if (this%nnode_tot > 0) then ! geometry was previously written
-      INSIST(this%allow_geometry_change)  ! it is allowed to change
-      INSIST(.not.this%geometry_written_this_step) ! but at most once per step
+      INSIST(this%allow_geometry_change, 'The writer mode does not allow geometry changes')
+      INSIST(.not.this%geometry_written_this_step, 'Geometry was already written in this step')
     end if
 
-    INSIST(size(points,dim=1) == 3)
+    INSIST(size(points,dim=1) == 3, 'Unstructured points must have three coordinates')
 
     if (this%geometry_defined) then ! there is a pre-existing geometry
       if (this%ctx%global_any(this%nnode /= size(points,dim=2, kind=int64))) then
-        INSIST(this%allow_topology_change) ! changing number of points requires changing topology
+        INSIST(this%allow_topology_change, 'Changing the point count requires a mode that allows topology changes')
         if (.not.this%topology_written_this_step) &
             this%topology_defined = .false. ! invalidate a pre-existing topology
       end if
@@ -487,7 +488,7 @@ contains
     this%nnode = size(points, dim=2, kind=int64)
     define_datasets = (this%nnode_tot <= 0)
     call this%ctx%global_sum(this%nnode, this%nnode_tot)
-    INSIST(this%nnode_tot > 0)
+    INSIST(this%nnode_tot > 0, 'The mesh must contain at least one point across all ranks')
 
     if (this%is_temporal) then ! geometry datasets are extendable
       if (define_datasets) then
@@ -523,8 +524,9 @@ contains
     this%geometry_defined = .true.
 
     if (this%topology_written_this_step) then ! mesh is known complete; check structural validity
-      INSIST(this%ctx%global_all(this%maxval_cnode <= this%nnode))
-      INSIST(this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0))) ! see 0-sized part NB
+      INSIST(this%ctx%global_all(this%maxval_cnode <= this%nnode), 'Connectivity references a point outside the local part')
+      ! See the note on zero-sized parts.
+      INSIST(this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0)), 'Empty parts require zero points and cells')
     else if (this%topology_defined) then ! invalidate an incompatible pre-existing topology
       this%topology_defined = this%ctx%global_all(this%maxval_cnode <= this%nnode) .and. &
           this%ctx%global_all((this%ncell == 0) .eqv. (this%nnode == 0)) ! see 0-sized part NB
@@ -548,12 +550,12 @@ contains
     integer :: var_index
     character(:), allocatable :: external_name, internal_name
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%allow_static_point_cell_data)
-    INSIST(this%geometry_defined)
-    INSIST(this%topology_defined)
+    INSIST(this%allow_static_point_cell_data, 'The writer mode does not allow static point or cell data')
+    INSIST(this%geometry_defined, 'Write geometry before static point or cell data')
+    INSIST(this%topology_defined, 'Write topology before static point or cell data')
     call err_ctx%capture
     dims = shape(array)
-    INSIST(this%ctx%global_all(dims(size(dims)) == this%${count}$))
+    INSIST(this%ctx%global_all(dims(size(dims)) == this%${count}$), 'Static data tuple count must match the local mesh')
     call this%reserve_${loc}$_data_name(name, external_name, internal_name, var_index)
     call h5_write_dataset(this%ctx, this%${loc}$_data%group_id, internal_name, array)
     call h5_write_data_name_attr(this%ctx, this%${loc}$_data%group_id, internal_name, external_name, attribute)
@@ -579,7 +581,7 @@ contains
     ${decl}$, intent(in) :: data(..)
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Writing field data requires an open unstructured writer')
     call err_ctx%capture
     call this%field_data%write(this%ctx, name, data, as_vector, this%data_chunk_bytes, &
         max(0,this%nsteps-merge(1,0,this%step_open)))
@@ -605,8 +607,8 @@ contains
     character(:), allocatable :: external_name, internal_name
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%nsteps >= 0) ! must be configured for temporal
-    INSIST(this%nsteps == 0) ! cannot register new dataset after time stepping has begun
+    INSIST(this%nsteps >= 0, 'Registering point or cell data requires a temporal writer')
+    INSIST(this%nsteps == 0, 'Register point or cell data before time stepping starts')
 
     call err_ctx%capture
 
@@ -636,7 +638,7 @@ contains
     integer :: index
     type(vtkhdf_field_data_handle) :: handle
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%nsteps == 0)
+    INSIST(this%nsteps == 0, 'Register field data before time stepping starts')
     call err_ctx%capture
     index = this%field_data%register_temporal(this%ctx, name, mold, &
         this%data_chunk_bytes)
@@ -660,21 +662,21 @@ contains
     type(vtkhdf_h5e_context) :: err_ctx
 
     index = var%index(this%root_id)
-    INSIST(this%nsteps > 0)
-    INSIST(this%step_open)
-    INSIST(this%geometry_defined)
-    INSIST(this%topology_defined)
+    INSIST(this%nsteps > 0, 'Writing temporal mesh data requires time stepping to have started')
+    INSIST(this%step_open, 'Writing temporal mesh data requires an open step')
+    INSIST(this%geometry_defined, 'Write geometry before temporal point or cell data')
+    INSIST(this%topology_defined, 'Write topology before temporal point or cell data')
 
     call err_ctx%capture
 
     dims = shape(array)
-    INSIST(size(dims) >= 1 .and. size(dims) <= 3)
-    INSIST(dims(size(dims)) == this%${count}$)
-    INSIST(index >= 1)
-    INSIST(allocated(this%${loc}$_data%vars))
-    INSIST(index <= size(this%${loc}$_data%vars))
-    INSIST(this%${loc}$_data%vars(index)%is_temporal)
-    INSIST(.not.this%${loc}$_data%vars(index)%wrote_this_step) ! no double writing in a single step
+    INSIST(size(dims) >= 1 .and. size(dims) <= 3, 'Temporal point or cell array rank must be 1, 2, or 3')
+    INSIST(dims(size(dims)) == this%${count}$, 'Temporal data tuple count must match the local mesh')
+    INSIST(index >= 1, 'Mesh data handle does not belong to this writer')
+    INSIST(allocated(this%${loc}$_data%vars), 'No mesh data is registered for this association')
+    INSIST(index <= size(this%${loc}$_data%vars), 'Mesh data handle index is out of range')
+    INSIST(this%${loc}$_data%vars(index)%is_temporal, 'Mesh data handle must refer to a temporal dataset')
+    INSIST(.not.this%${loc}$_data%vars(index)%wrote_this_step, 'Mesh data was already written in this step')
     this%${loc}$_data%vars(index)%offset = this%${loc}$_data%vars(index)%next_offset
     call h5_append_to_dataset(this%ctx, this%${loc}$_data%group_id, this%${loc}$_data%vars(index)%internal_name, array)
     this%${loc}$_data%vars(index)%next_offset = this%${loc}$_data%vars(index)%next_offset + this%${count}$_tot
@@ -697,7 +699,7 @@ contains
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%step_open)
+    INSIST(this%step_open, 'Writing temporal field data requires an open step')
     call this%field_data%write_temporal(this%ctx, var%index(this%root_id), data, as_vector)
     call err_ctx%restore(0)
   end subroutine
@@ -714,7 +716,7 @@ contains
 
     call err_ctx%capture
 
-    INSIST(this%nsteps >= 0)
+    INSIST(this%nsteps >= 0, 'Starting a step requires a temporal writer')
     if (this%step_open) call this%finalize_time_step
 
     this%nsteps = this%nsteps + 1
@@ -745,8 +747,8 @@ contains
     integer :: j
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%step_open)
-    INSIST(this%geometry_defined .and. this%topology_defined)
+    INSIST(this%step_open, 'Ending a step requires an open step')
+    INSIST(this%geometry_defined .and. this%topology_defined, 'Write geometry and topology before ending a step')
 
     call err_ctx%capture
 
@@ -754,7 +756,7 @@ contains
       do j = 1, size(this%cell_data%vars)
         if (this%cell_data%vars(j)%is_temporal) then
           if (this%cell_data%vars(j)%wrote_this_step) cycle
-          INSIST(this%ctx%global_all(this%cell_data%vars(j)%last_entity_count == this%ncell))
+          INSIST(this%ctx%global_all(this%cell_data%vars(j)%last_entity_count == this%ncell), 'Rewrite cell data on count change')
         end if
       end do
     end if
@@ -763,7 +765,7 @@ contains
       do j = 1, size(this%point_data%vars)
         if (this%point_data%vars(j)%is_temporal) then
           if (this%point_data%vars(j)%wrote_this_step) cycle
-          INSIST(this%ctx%global_all(this%point_data%vars(j)%last_entity_count == this%nnode))
+          INSIST(this%ctx%global_all(this%point_data%vars(j)%last_entity_count == this%nnode), 'Rewrite point data on count change')
         end if
       end do
     end if
