@@ -78,6 +78,36 @@ In serial builds, the same methods are used with the communicator argument
 omitted from ``create``. Always call ``close`` explicitly; automatic Fortran
 finalization cannot perform collective cleanup.
 
+.. _error-handling:
+
+Error Handling
+--------------
+
+fVTKHDF returns an error status when the application can make a meaningful
+recovery decision. Currently, ``create`` does this when HDF5 cannot create the
+requested file. The application can try another path or continue without that
+output.
+
+Detected programming errors, such as invalid handles, incorrect array shapes,
+unsupported modes, or calls made out of order, are fatal. Unrecoverable library
+and I/O failures are also fatal. fVTKHDF reports a diagnostic and terminates with
+``error stop`` in serial builds or calls ``MPI_Abort`` on ``MPI_COMM_WORLD`` in MPI
+builds. Handling fatal errors in the library keeps application code focused on
+the steps needed to write the output and on the failures it can recover from.
+
+When fVTKHDF can resolve a problem itself, it does so. For example, it normalizes
+names and makes them unique within their namespace. The application can continue
+without having to adjust a name and retry the operation.
+
+On entry, fVTKHDF saves the current HDF5 error handler, sets it to null, and
+clears any existing entries on the current HDF5 error stack. Before returning,
+it restores the saved handler. On a fatal error, fVTKHDF prints its own
+diagnostic and any entries on the HDF5 error stack before terminating.
+
+When ``create`` returns a file-creation error, any HDF5 diagnostics produced on
+the calling rank remain on its current HDF5 error stack. The caller can inspect
+or print the stack before making another HDF5 call that clears it.
+
 Writer Modes and Time Stepping
 ------------------------------
 

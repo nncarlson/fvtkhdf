@@ -633,7 +633,23 @@ foreach(case axis_length before_mesh missing_close missing_step components bound
 endforeach()
 
 vtkhdf_add_test_target(vtkhdf_simple_dataset_test vtkhdf_simple_dataset_test.F90)
+target_sources(vtkhdf_simple_dataset_test PRIVATE support/vtkhdf_test_error_stack.c)
 vtkhdf_add_runtime_test(vtkhdf_simple_dataset_lifecycle vtkhdf_simple_dataset_test)
+
+set(file_access_fail_command $<TARGET_FILE:vtkhdf_simple_dataset_test>)
+set(file_access_fail_processors 1)
+if(ENABLE_MPI)
+  list(PREPEND file_access_fail_command ${MPIEXEC} ${MPIEXEC_NUMPROC_FLAG} 4)
+  list(APPEND file_access_fail_command ${MPIEXEC_POSTFLAGS})
+  set(file_access_fail_processors 4)
+endif()
+add_test(NAME vtkhdf_file_access_setup_failure
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_expect_assertion.py
+          --source ${PROJECT_SOURCE_DIR}/src/vtkhdf_context_type.F90.fypp
+          --message "H5Pcreate failed for file access properties"
+          -- ${file_access_fail_command} file_access_setup_failure)
+set_tests_properties(vtkhdf_file_access_setup_failure PROPERTIES
+  PROCESSORS ${file_access_fail_processors} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} TIMEOUT 30)
 
 add_fypp_sources(UNSTRUCTURED_CONSTANT_DATA_TEST_SRC
   SOURCES vtkhdf_unstructured_constant_data_test.F90.fypp FLAGS --line-numbering)

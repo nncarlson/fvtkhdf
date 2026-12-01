@@ -1,5 +1,5 @@
-! Exercise the shared lifecycle with heterogeneous borrowed leaves. This is
-! deliberately below MB's public API, testing the dataset lifecycle directly.
+! Exercise the shared lifecycle with heterogeneous borrowed leaves and check
+! the public file-creation failure path for standalone and composite writers.
 program vtkhdf_simple_dataset_test
   use,intrinsic :: iso_fortran_env
   use,intrinsic :: iso_c_binding, only: c_funptr, c_ptr, c_associated
@@ -15,6 +15,7 @@ program vtkhdf_simple_dataset_test
   use vtkhdf_structured_writer_type
   use vtkhdf_hypertree_file_type
   use vtkhdf_hypertree_writer_type
+  use vtkhdf_mb_file_type, only: vtkhdf_mb_file
   use vtkhdf_context_type
   use vtkhdf_h5_c_binding
   use vtkhdf_test_env
@@ -22,12 +23,22 @@ program vtkhdf_simple_dataset_test
   use mpi
 #endif
   implicit none
+  interface
+    integer(c_int) function has_file_create_error() bind(c, name='vtkhdf_test_has_file_create_error')
+      import :: c_int
+    end function
+    integer(c_int) function fail_file_access_setup() bind(c, name='vtkhdf_test_fail_file_access_setup')
+      import :: c_int
+    end function
+  end interface
   type :: leaf
     class(vtkhdf_simple_dataset), allocatable :: writer
   end type
   type(leaf) :: blocks(5)
   type(vtkhdf_field_data_handle) :: field_var
   type(vtkhdf_context) :: ctx
+  type(vtkhdf_mb_file) :: mb
+  character(*), parameter :: bad_path = 'simple_dataset_leaves.vtkhdf/not-a-directory.vtkhdf'
   type(c_funptr) :: saved_error_handler
   type(c_ptr) :: saved_error_data
   integer(hid_t) :: file_id, parent_id, fapl, root_ids(size(blocks))
@@ -36,9 +47,12 @@ program vtkhdf_simple_dataset_test
   character(100) :: filename
   character(:), allocatable :: errmsg
   character(24) :: name
+  character(32) :: scenario
   real(real64) :: points(3,2,2,1)
 
   call test_env_init(rank,nproc)
+  call get_command_argument(1,scenario)
+  if (scenario == 'file_access_setup_failure') call check_fatal_file_access_setup()
 #ifdef USE_MPI
   call ctx%init(MPI_COMM_WORLD)
 #else
@@ -150,7 +164,7 @@ program vtkhdf_simple_dataset_test
   if (stat < 0) error stop 'failed to query HDF5 error handler'
   do j = 1,size(blocks)
     do cycle = 1,3
-      filename = 'simple_dataset_leaves.vtkhdf/not-a-directory.vtkhdf'
+      filename = bad_path
       if (cycle > 1) write(filename,'(a,i0,a)') 'simple_dataset_owned_',j,'.vtkhdf'
       select type (writer => blocks(j)%writer)
       type is (vtkhdf_unstructured_file)
@@ -206,7 +220,7 @@ program vtkhdf_simple_dataset_test
       end select
       call check_error_handler()
       if (cycle == 1) then
-        if (stat == 0 .or. .not.allocated(errmsg)) error stop 'expected creation failure'
+        call check_create_failure()
         if (blocks(j)%writer%root() >= 0) error stop 'failed creation left an open root'
       else
         if (stat /= 0) error stop errmsg
@@ -217,6 +231,14 @@ program vtkhdf_simple_dataset_test
       call check_error_handler()
     end do
   end do
+#ifdef USE_MPI
+  call mb%create(bad_path,MPI_COMM_WORLD,stat,errmsg)
+#else
+  call mb%create(bad_path,stat,errmsg)
+#endif
+  call check_create_failure()
+  call check_error_handler()
+  call mb%close()
   stat = H5Gclose(parent_id)
   if (stat < 0) error stop 'parent group close failed'
   stat = H5Fclose(file_id)
@@ -225,6 +247,29 @@ program vtkhdf_simple_dataset_test
   call test_env_finalize()
 
 contains
+
+  subroutine check_fatal_file_access_setup()
+    type(vtkhdf_image_file) :: writer
+    integer :: create_stat
+    character(:), allocatable :: create_message
+
+    if (rank == 0) then
+      if (fail_file_access_setup() < 0) error stop 'failed to register test HDF5 property'
+    end if
+#ifdef USE_MPI
+    call writer%create('file_access_setup_failure.vtkhdf',MPI_COMM_WORLD,create_stat,create_message)
+#else
+    call writer%create('file_access_setup_failure.vtkhdf',create_stat,create_message)
+#endif
+    error stop 'create returned after a file access setup failure'
+  end subroutine
+
+  subroutine check_create_failure()
+    if (stat /= 1 .or. .not.allocated(errmsg)) error stop 'expected creation failure'
+    if (errmsg /= 'HDF5 failed to create or truncate file "' // bad_path // '"') &
+      error stop 'incorrect file creation error message'
+    if (has_file_create_error() /= 1) error stop 'missing H5Fcreate error on the HDF5 stack'
+  end subroutine
 
   subroutine register_fields(dataset)
     class(vtkhdf_simple_dataset), intent(inout) :: dataset

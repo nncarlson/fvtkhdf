@@ -141,11 +141,11 @@ application input, returning an error would give the application no useful
 recovery decision when the library can already accommodate the names.
 
 User-facing procedures return errors only when the application can meaningfully
-act on them during execution. Currently, file creation provides such a status
-return for failure to create the requested file: the application might choose
-another path or continue without that output. Programming errors, such as an
-invalid handle or incorrect call order, require correcting the program and
-are not treated as recoverable API outcomes.
+act on them during execution. Currently, `create` returns a status when
+`H5Fcreate` fails. The application can choose another path or continue without
+that output. Programming errors, such as an invalid handle or incorrect call
+order, require correcting the program and are not treated as recoverable API
+outcomes.
 
 Detected programming errors and unrecoverable library failures follow a
 **fail-fast** policy: report the failure and terminate through the assertion
@@ -153,6 +153,13 @@ machinery. Continuing could corrupt output or leave MPI ranks waiting in
 incompatible operations. A new status return should therefore have a concrete,
 supported recovery use; an error code alone does not establish recoverability.
 The checks below provide diagnostics and enforce contracts within this model.
+
+Check each HDF5 file-access property call with `INSIST` before proceeding to
+the next HDF5 call, so its diagnostic is available if setup fails. When
+`H5Fcreate` fails, save the HDF5 error stack on each rank where it failed before
+cleanup can clear it. Reinstate the stack after cleanup so the caller can
+inspect it. Restore the caller's HDF5 error handler at the public-call
+boundary.
 
 ### Principles
 

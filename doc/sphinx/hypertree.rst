@@ -42,8 +42,18 @@ File Creation and Management
 
    call file%create(filename, [comm,] stat, errmsg [, mode] [, data_chunk_bytes])
 
-   Create a new VTKHDF HyperTreeGrid file. The arguments are those of the
-   :doc:`UnstructuredGrid <unstructured>` ``create`` method.
+   Create a VTKHDF HyperTreeGrid file, truncating it if it already exists.
+   The input arguments are those of the :doc:`UnstructuredGrid <unstructured>`
+   ``create`` method.
+
+   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
+     truncate the file, for example because the parent directory is missing or
+     permissions are insufficient.
+   * ``errmsg``: allocated error message including the filename on failure.
+
+   In MPI builds, every rank in the communicator receives the same ``stat``
+   and, on failure, the same ``errmsg``. See :ref:`error-handling` for HDF5
+   diagnostics and fatal errors.
 
 .. method-doc::
 

@@ -415,6 +415,17 @@ module vtkhdf_h5_c_binding
   !!!! H5E functions
 
   interface
+    function H5Eget_current_stack() result(stack_id) bind(c,name='H5Eget_current_stack')
+      import :: hid_t
+      integer(hid_t) :: stack_id
+    end function
+
+    function H5Eset_current_stack(stack_id) result(hdferr) bind(c,name='H5Eset_current_stack')
+      import :: hid_t, c_int
+      integer(hid_t), value :: stack_id
+      integer(c_int) :: hdferr
+    end function
+
     function H5Eset_auto2(estack_id, func, client_data) &
         result(hdferr) bind(c,name='H5Eset_auto2')
       import :: hid_t, c_int, c_ptr, c_funptr
@@ -447,6 +458,7 @@ module vtkhdf_h5_c_binding
     end function
   end interface
 
+  public :: H5Eget_current_stack, H5Eset_current_stack
   public :: H5Eset_auto2, H5Eget_auto2, H5Eclear2, H5Eprint2
 
 contains
