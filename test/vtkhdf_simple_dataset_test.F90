@@ -173,32 +173,38 @@ program vtkhdf_simple_dataset_test
 #else
         call writer%create(trim(filename),stat,errmsg)
 #endif
-        call check_error_handler()
-        if (stat == 0) call writer%flush()
+        if (stat == 0) then
+          call check_error_handler()
+          call writer%flush()
+        end if
       type is (vtkhdf_image_file)
 #ifdef USE_MPI
         call writer%create(trim(filename),MPI_COMM_WORLD,stat,errmsg)
 #else
         call writer%create(trim(filename),stat,errmsg)
 #endif
-        call check_error_handler()
-        if (stat == 0) call writer%flush()
+        if (stat == 0) then
+          call check_error_handler()
+          call writer%flush()
+        end if
       type is (vtkhdf_rectilinear_file)
 #ifdef USE_MPI
         call writer%create(trim(filename),MPI_COMM_WORLD,stat,errmsg)
 #else
         call writer%create(trim(filename),stat,errmsg)
 #endif
-        call check_error_handler()
-        if (stat == 0) call writer%flush()
+        if (stat == 0) then
+          call check_error_handler()
+          call writer%flush()
+        end if
       type is (vtkhdf_structured_file)
 #ifdef USE_MPI
         call writer%create(trim(filename),MPI_COMM_WORLD,stat,errmsg)
 #else
         call writer%create(trim(filename),stat,errmsg)
 #endif
-        call check_error_handler()
         if (stat == 0) then
+          call check_error_handler()
           call writer%flush()
           ! Cleanup must allow a logical grid whose coordinates were omitted.
           call writer%write_mesh(bounds)
@@ -209,8 +215,8 @@ program vtkhdf_simple_dataset_test
 #else
         call writer%create(trim(filename),stat,errmsg)
 #endif
-        call check_error_handler()
         if (stat == 0) then
+          call check_error_handler()
           call writer%flush()
           ! Reopening must reset the inherited root grid and topology state.
           call write_hypertree_mesh(writer)
@@ -218,7 +224,6 @@ program vtkhdf_simple_dataset_test
       class default
         error stop 'unexpected leaf type'
       end select
-      call check_error_handler()
       if (cycle == 1) then
         call check_create_failure()
         if (blocks(j)%writer%root() >= 0) error stop 'failed creation left an open root'
@@ -227,6 +232,7 @@ program vtkhdf_simple_dataset_test
         if (blocks(j)%writer%root() < 0) error stop 'standalone creation failed'
         if (blocks(j)%writer%temporal_enabled()) error stop 'wrong standalone mode'
       end if
+      call check_error_handler()
       call blocks(j)%writer%close()
       call check_error_handler()
     end do
@@ -268,6 +274,7 @@ contains
     if (stat /= 1 .or. .not.allocated(errmsg)) error stop 'expected creation failure'
     if (errmsg /= 'HDF5 failed to create or truncate file "' // bad_path // '"') &
       error stop 'incorrect file creation error message'
+    ! Inspect the stack before H5Eget_auto2, which clears it in HDF5 1.10.10.
     if (has_file_create_error() /= 1) error stop 'missing H5Fcreate error on the HDF5 stack'
   end subroutine
 
