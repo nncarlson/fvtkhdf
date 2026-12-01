@@ -26,7 +26,7 @@ target_include_directories(vtkhdf_assert_returning_mpi_test PRIVATE
 target_compile_definitions(vtkhdf_assert_returning_mpi_test PRIVATE USE_MPI)
 add_test(NAME vtkhdf_assert_returning_mpi
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_assert_check.py
-          $<TARGET_FILE:vtkhdf_assert_returning_mpi_test>
+          $<TARGET_FILE:vtkhdf_assert_returning_mpi_test> $<IF:$<CONFIG:Debug>,enabled,disabled>
 )
 set_tests_properties(vtkhdf_assert_returning_mpi PROPERTIES
   PROCESSORS 1 TIMEOUT 30
@@ -551,7 +551,7 @@ list(APPEND unstructured_duplicate_command unstructured_duplicate)
 add_test(NAME vtkhdf_image_fail_unstructured_duplicate
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_expect_assertion.py
           --source ${PROJECT_SOURCE_DIR}/src/vtkhdf_unstructured_writer_type.F90.fypp
-          --assertion "no double writing in a single step"
+          --message "Mesh data was already written in this step"
           -- ${unstructured_duplicate_command})
 set_tests_properties(vtkhdf_image_fail_unstructured_duplicate PROPERTIES
   PROCESSORS ${unstructured_duplicate_processors}
@@ -773,16 +773,16 @@ foreach(case cell_foreign field_foreign cell_duplicate)
   list(APPEND hypertree_fail_command ${case})
   set(hypertree_fail_source ${PROJECT_SOURCE_DIR}/src/vtkhdf_hypertree_writer_type.F90.fypp)
   if(case STREQUAL "cell_duplicate")
-    set(hypertree_fail_assertion "no double writing in a single step")
+    set(hypertree_fail_message "Temporal cell data was already written in this step")
   elseif(case STREQUAL "cell_foreign")
-    set(hypertree_fail_assertion "INSIST(index >= 1)")
+    set(hypertree_fail_message "Cell data handle does not belong to this writer")
   else()
     set(hypertree_fail_source ${PROJECT_SOURCE_DIR}/src/vtkhdf_field_data_type.F90.fypp)
-    set(hypertree_fail_assertion "INSIST(index >= 1 .and. index <= size(this%vars))")
+    set(hypertree_fail_message "Temporal field data handle index is out of range")
   endif()
   add_test(NAME vtkhdf_hypertree_fail_${case}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_expect_assertion.py
-            --source ${hypertree_fail_source} --assertion "${hypertree_fail_assertion}" -- ${hypertree_fail_command})
+            --source ${hypertree_fail_source} --message "${hypertree_fail_message}" -- ${hypertree_fail_command})
   set_tests_properties(vtkhdf_hypertree_fail_${case} PROPERTIES
     PROCESSORS ${hypertree_fail_processors} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} TIMEOUT 30)
 endforeach()
@@ -837,48 +837,48 @@ if(ENABLE_MPI)
 endif()
 
 set(interface_failures
-  "closed_write|interface write requires an open writer"
-  "closed_register|interface registration requires an open writer"
-  "static_register|INSIST(this%is_temporal)"
-  "dynamic_static|static interface mode"
-  "static_twice|INSIST(this%interface_state /= INTERFACE_STATIC)"
-  "register_twice|INSIST(this%interface_state == INTERFACE_UNDEFINED)"
-  "register_after_static|INSIST(this%interface_state == INTERFACE_UNDEFINED)"
-  "late_register|interface registration precedes time stepping"
-  "outside_step|temporal interface requires an open step"
-  "between_steps|temporal interface requires an open step"
-  "no_grid|INSIST(this%grid_defined .and. this%geometry_defined .and. this%topology_defined)"
-  "no_geometry|INSIST(this%grid_defined .and. this%geometry_defined .and. this%topology_defined)"
-  "no_topology|INSIST(this%grid_defined .and. this%geometry_defined .and. this%topology_defined)"
-  "missing_initial|initial interface pair required, even with no cells"
-  "duplicate|interface pair already written"
-  "normals_components|INSIST(size(normals,1) == 3)"
-  "intercepts_components|INSIST(size(intercepts,1) == 3)"
-  "normals_count|INSIST(size(normals,2,kind=int64) == this%ncell)"
-  "intercepts_count|INSIST(size(intercepts,2,kind=int64) == this%ncell)"
-  "temporal_normals_components|INSIST(size(normals,1) == 3)"
-  "temporal_intercepts_count|INSIST(size(intercepts,2,kind=int64) == this%ncell)"
-  "kind_64_to_32|INSIST(this%interface_kind =="
-  "kind_32_to_64|INSIST(this%interface_kind =="
-  "static_barrier|geometry cannot follow cell data"
-  "temporal_barrier|topology cannot follow cell data"
-  "changed_count|last_entity_count == this%ncell")
+  "closed_write|Writing interface data requires an open hypertree writer"
+  "closed_register|Registering interface data requires an open hypertree writer"
+  "static_register|Registering interface data requires a temporal writer"
+  "dynamic_static|The writer mode does not allow static interface data"
+  "static_twice|Static interface data is already written"
+  "register_twice|Interface data is already registered or written"
+  "register_after_static|Interface data is already registered or written"
+  "late_register|Register interface data before time stepping starts"
+  "outside_step|Writing temporal interface data requires an open step"
+  "between_steps|Writing temporal interface data requires an open step"
+  "no_grid|Interface needs grid, geometry and topology"
+  "no_geometry|Interface needs grid, geometry and topology"
+  "no_topology|Interface needs grid, geometry and topology"
+  "missing_initial|Write the initial interface pair even on ranks with no cells"
+  "duplicate|Interface pair was already written in this step"
+  "normals_components|Interface normals must have three components"
+  "intercepts_components|Interface intercepts must have three components"
+  "normals_count|Interface normal count must match the local cell count"
+  "intercepts_count|Interface intercept count must match the local cell count"
+  "temporal_normals_components|Interface normals must have three components"
+  "temporal_intercepts_count|Interface intercept count must match the local cell count"
+  "kind_64_to_32|Interface data type differs from its registered type"
+  "kind_32_to_64|Interface data type differs from its registered type"
+  "static_barrier|Write geometry before cell data"
+  "temporal_barrier|Write topology before cell data"
+  "changed_count|Rewrite cell data on count change")
 if(ENABLE_MPI)
-  list(APPEND interface_failures "missing_initial_empty|initial interface pair required, even with no cells")
+  list(APPEND interface_failures "missing_initial_empty|Write the initial interface pair even on ranks with no cells")
 endif()
 set(interface_debug_failures)
 if(ENABLE_MPI AND (CMAKE_CONFIGURATION_TYPES OR CMAKE_BUILD_TYPE STREQUAL "Debug"))
   list(APPEND interface_debug_failures
-    "kind_agreement_register|interface registration collective agreement"
-    "kind_agreement_write|interface write collective agreement"
-    "operation_agreement|interface write collective agreement|interface registration collective agreement")
+    "kind_agreement_register|Interface registration call, state, or type differs by rank"
+    "kind_agreement_write|Interface write call, state, or type differs by rank"
+    "operation_agreement|Interface write call, state, or type differs by rank|Interface registration call, state, or type differs by rank")
 endif()
 foreach(failure IN LISTS interface_failures interface_debug_failures)
   string(REPLACE "|" ";" fields "${failure}")
   list(POP_FRONT fields scenario)
-  set(assertion_args)
-  foreach(assertion IN LISTS fields)
-    list(APPEND assertion_args --assertion "${assertion}")
+  set(message_args)
+  foreach(message IN LISTS fields)
+    list(APPEND message_args --message "${message}")
   endforeach()
   set(command $<TARGET_FILE:vtkhdf_hypertree_interface_fail_test>)
   set(processors 1)
@@ -896,7 +896,7 @@ foreach(failure IN LISTS interface_failures interface_debug_failures)
     ${interface_test_configs}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_expect_assertion.py
             --source ${PROJECT_SOURCE_DIR}/src/vtkhdf_hypertree_writer_type.F90.fypp
-            ${assertion_args} --diagnostic-glob "interface-assertion-R*.log" -- ${command})
+            ${message_args} --diagnostic-glob "interface-assertion-R*.log" -- ${command})
   set(dir ${CMAKE_CURRENT_BINARY_DIR}/interface-fail-${scenario})
   file(MAKE_DIRECTORY ${dir})
   set_tests_properties(vtkhdf_hypertree_interface_fail_${scenario} PROPERTIES

@@ -222,11 +222,11 @@ contains
 
     mode_ = VTKHDF_STATIC
     if (present(mode)) mode_ = mode
-    INSIST(VTKHDF_STATIC <= mode_ .and. mode_ <= VTKHDF_DYNAMIC_MESH)
+    INSIST(VTKHDF_STATIC <= mode_ .and. mode_ <= VTKHDF_DYNAMIC_MESH, 'Unsupported hypertree writer mode')
 
     this%data_chunk_bytes = 128_int64*1024
     if (present(data_chunk_bytes)) this%data_chunk_bytes = data_chunk_bytes
-    INSIST(this%data_chunk_bytes > 0)
+    INSIST(this%data_chunk_bytes > 0, 'Data chunk size must be positive')
 
     this%is_temporal = (mode_ > VTKHDF_STATIC)
     this%allow_geometry_change = (mode_ >= VTKHDF_MOVING_MESH)
@@ -235,35 +235,35 @@ contains
 
     this%ctx = ctx
     this%npart = this%ctx%size
-    ASSERT(this%ctx%identical([mode_]))
-    ASSERT(this%ctx%identical([this%data_chunk_bytes]))
+    ASSERT(this%ctx%identical([mode_]), 'Writer mode differs across ranks')
+    ASSERT(this%ctx%identical([this%data_chunk_bytes]), 'Data chunk size differs across ranks')
 
-    INSIST(this%ctx%global_all(loc_id >= 0))
+    INSIST(this%ctx%global_all(loc_id >= 0), 'Hypertree writer requires a valid parent HDF5 object')
 
     this%root_id = H5Gcreate(loc_id, name)
-    INSIST(this%ctx%global_all(this%root_id >= 0))
+    INSIST(this%ctx%global_all(this%root_id >= 0), 'H5Gcreate failed for the hypertree dataset group')
 
     call h5_write_attr(this%ctx, this%root_id, 'Version', vtkhdf_version)
     call h5_write_attr(this%ctx, this%root_id, 'Type', 'HyperTreeGrid')
 
     this%cell_data%group_id = H5Gcreate(this%root_id, 'CellData')
-    INSIST(this%ctx%global_all(this%cell_data%group_id >= 0))
+    INSIST(this%ctx%global_all(this%cell_data%group_id >= 0), 'H5Gcreate failed for CellData')
 
     this%field_data%group_id = H5Gcreate(this%root_id, 'FieldData')
-    INSIST(this%ctx%global_all(this%field_data%group_id >= 0))
+    INSIST(this%ctx%global_all(this%field_data%group_id >= 0), 'H5Gcreate failed for FieldData')
 
     if (this%is_temporal) then
       this%steps_id = H5Gcreate(this%root_id, 'Steps')
-      INSIST(this%ctx%global_all(this%steps_id >= 0))
+      INSIST(this%ctx%global_all(this%steps_id >= 0), 'H5Gcreate failed for Steps')
 
       this%cell_data%offsets_id = H5Gcreate(this%steps_id, 'CellDataOffsets')
-      INSIST(this%ctx%global_all(this%cell_data%offsets_id >= 0))
+      INSIST(this%ctx%global_all(this%cell_data%offsets_id >= 0), 'H5Gcreate failed for CellDataOffsets')
 
       this%field_data%offsets_id = H5Gcreate(this%steps_id, 'FieldDataOffsets')
-      INSIST(this%ctx%global_all(this%field_data%offsets_id >= 0))
+      INSIST(this%ctx%global_all(this%field_data%offsets_id >= 0), 'H5Gcreate failed for FieldDataOffsets')
 
       this%field_data%sizes_id = H5Gcreate(this%steps_id, 'FieldDataSizes')
-      INSIST(this%ctx%global_all(this%field_data%sizes_id >= 0))
+      INSIST(this%ctx%global_all(this%field_data%sizes_id >= 0), 'H5Gcreate failed for FieldDataSizes')
 
       this%nsteps = 0
       call h5_write_attr(this%ctx, this%steps_id, 'NSteps', this%nsteps)
@@ -335,7 +335,7 @@ contains
     class(vtkhdf_hypertree_writer), intent(inout) :: this
     integer, intent(in) :: index
     character(*), intent(in) :: name
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Setting a name requires an open hypertree writer')
     call h5_write_attr(this%ctx, this%root_id, 'Index', index)
     call h5_write_attr(this%ctx, this%root_id, 'Name', name)
   end subroutine
@@ -356,20 +356,20 @@ contains
     logical :: transposed
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0)
-    INSIST(.not.this%grid_defined)
-    INSIST(size(dims) == 3)
-    INSIST(all(dims >= 1))
-    INSIST(any(dims > 1))
+    INSIST(this%root_id >= 0, 'Defining the grid requires an open hypertree writer')
+    INSIST(.not.this%grid_defined, 'The hypertree grid is already defined')
+    INSIST(size(dims) == 3, 'Hypertree grid dimensions must contain exactly three entries')
+    INSIST(all(dims >= 1), 'Hypertree grid dimensions must be positive')
+    INSIST(any(dims > 1), 'At least one grid axis must contain more than one point')
 
     branch_factor_ = 2
     if (present(branch_factor)) branch_factor_ = branch_factor
-    INSIST(branch_factor_ == 2 .or. branch_factor_ == 3)
+    INSIST(branch_factor_ == 2 .or. branch_factor_ == 3, 'Hypertree branch factor must be 2 or 3')
 
     transposed = .false.
     if (present(transposed_root_indexing)) transposed = transposed_root_indexing
 
-    ASSERT(this%ctx%identical([dims, branch_factor_, merge(1,0,transposed)]))
+    ASSERT(this%ctx%identical([dims, branch_factor_, merge(1,0,transposed)]), 'Ranks disagree on grid shape, branching, or layout')
 
     call err_ctx%capture
 
@@ -378,7 +378,7 @@ contains
     this%nchild = 1
     do j = 1, 3
       if (dims(j) == 1) cycle
-      INSIST(this%nroot <= huge(0_int64)/(dims(j)-1))
+      INSIST(this%nroot <= huge(0_int64)/(dims(j)-1), 'Hypertree root count overflows int64')
       this%nroot = this%nroot * (dims(j)-1)
       this%nchild = this%nchild * branch_factor_
     end do
@@ -404,17 +404,17 @@ contains
     real(real64), allocatable :: copies(:)
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0)
-    INSIST(this%grid_defined)
-    INSIST(.not.this%mesh_locked) ! geometry cannot follow cell data
+    INSIST(this%root_id >= 0, 'Writing geometry requires an open hypertree writer')
+    INSIST(this%grid_defined, 'Define the grid before writing geometry')
+    INSIST(.not.this%mesh_locked, 'Write geometry before cell data')
 
     if (this%geometry_defined) then ! geometry was previously written
-      INSIST(this%allow_geometry_change)  ! it is allowed to change
-      INSIST(.not.this%geometry_written_this_step) ! but at most once per step
+      INSIST(this%allow_geometry_change, 'The writer mode does not allow geometry changes')
+      INSIST(.not.this%geometry_written_this_step, 'Geometry was already written in this step')
     end if
 
     if (this%ctx%rank == 0) then
-      INSIST(all([size(x),size(y),size(z)] == this%dims))
+      INSIST(all([size(x),size(y),size(z)] == this%dims), 'Coordinate lengths must match the grid dimensions')
     end if
 
     call err_ctx%capture
@@ -474,34 +474,34 @@ contains
     integer(int8), allocatable :: descriptors(:), mask_bytes(:)
     logical :: valid, first_write
 
-    INSIST(this%root_id >= 0)
-    INSIST(this%grid_defined)
-    INSIST(.not.this%mesh_locked) ! topology cannot follow cell data
+    INSIST(this%root_id >= 0, 'Writing topology requires an open hypertree writer')
+    INSIST(this%grid_defined, 'Define the grid before writing topology')
+    INSIST(.not.this%mesh_locked, 'Write topology before cell data')
 
     first_write = (this%ncell_tot <= 0)
     if (.not.first_write) then ! topology was previously written
-      INSIST(this%allow_topology_change)  ! it is allowed to change
-      INSIST(.not.this%topology_written_this_step) ! but at most once per step
+      INSIST(this%allow_topology_change, 'The writer mode does not allow topology changes')
+      INSIST(.not.this%topology_written_this_step, 'Topology was already written in this step')
     end if
 
     this%ntree = size(tree_ids, kind=int64)
-    INSIST(size(xtree, kind=int64) == this%ntree+1)
-    INSIST(xtree(1) == 1)
+    INSIST(size(xtree, kind=int64) == this%ntree+1, 'Tree offsets must contain one entry per tree plus one')
+    INSIST(xtree(1) == 1, 'The first tree offset must be one')
     this%ncell = xtree(this%ntree+1) - 1
-    INSIST(size(refined, kind=int64) == this%ncell)
+    INSIST(size(refined, kind=int64) == this%ncell, 'Refinement flags must contain one entry per local cell')
     if (this%ntree > 0) then
-      INSIST(minval(tree_ids) >= 1)
-      INSIST(maxval(tree_ids) <= this%nroot)
+      INSIST(minval(tree_ids) >= 1, 'Tree IDs must be one-based')
+      INSIST(maxval(tree_ids) <= this%nroot, 'Tree ID exceeds the number of grid roots')
     end if
 
-    ASSERT(this%ctx%identical([merge(1,0,present(mask))]))
+    ASSERT(this%ctx%identical([merge(1,0,present(mask))]), 'Topology mask presence differs across ranks')
     if (present(mask)) then
-      INSIST(size(mask, kind=int64) == this%ncell)
-      INSIST(.not.any(mask .and. refined)) ! refined cells cannot be masked
+      INSIST(size(mask, kind=int64) == this%ncell, 'Topology mask must contain one entry per local cell')
+      INSIST(.not.any(mask .and. refined), 'Refined cells cannot be masked')
     end if
 
     call analyze_trees(xtree, refined, this%nchild, depth_per_tree, cells_per_depth, descriptor_bits, valid)
-    INSIST(valid)
+    INSIST(valid, 'Tree offsets and refinement flags do not describe valid hypertrees')
 
     ndepth = size(cells_per_depth, kind=int64)
     nbits = size(descriptor_bits, kind=int64)
@@ -509,7 +509,7 @@ contains
     tree_ids0 = tree_ids - 1 ! 0-based indexing
 
     call this%ctx%global_sum(this%ncell, this%ncell_tot)
-    INSIST(this%ncell_tot > 0)
+    INSIST(this%ncell_tot > 0, 'The mesh must contain at least one cell across all ranks')
 
     this%part_offset = this%part_next_offset
     this%part_next_offset = this%part_offset + this%npart
@@ -607,23 +607,23 @@ contains
     integer :: indices(2), j
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0) ! interface write requires an open writer
-    ASSERT(this%ctx%identical([2, this%interface_state, ${kind}$])) ! interface write collective agreement
-    INSIST(this%interface_state /= INTERFACE_STATIC)
-    INSIST(this%grid_defined .and. this%geometry_defined .and. this%topology_defined)
-    INSIST(size(normals,1) == 3)
-    INSIST(size(intercepts,1) == 3)
-    INSIST(size(normals,2,kind=int64) == this%ncell)
-    INSIST(size(intercepts,2,kind=int64) == this%ncell)
+    INSIST(this%root_id >= 0, 'Writing interface data requires an open hypertree writer')
+    ASSERT(this%ctx%identical([2, this%interface_state, ${kind}$]), 'Interface write call, state, or type differs by rank')
+    INSIST(this%interface_state /= INTERFACE_STATIC, 'Static interface data is already written')
+    INSIST(this%grid_defined .and. this%geometry_defined .and. this%topology_defined, 'Interface needs grid, geometry and topology')
+    INSIST(size(normals,1) == 3, 'Interface normals must have three components')
+    INSIST(size(intercepts,1) == 3, 'Interface intercepts must have three components')
+    INSIST(size(normals,2,kind=int64) == this%ncell, 'Interface normal count must match the local cell count')
+    INSIST(size(intercepts,2,kind=int64) == this%ncell, 'Interface intercept count must match the local cell count')
     if (this%interface_state == INTERFACE_TEMPORAL) then
-      INSIST(this%step_open) ! temporal interface requires an open step
-      INSIST(this%interface_kind == ${kind}$)
+      INSIST(this%step_open, 'Writing temporal interface data requires an open step')
+      INSIST(this%interface_kind == ${kind}$, 'Interface data type differs from its registered type')
       do j = 1, 2
         indices(j) = this%interface_handles(j)%index(this%root_id)
-        INSIST(.not.this%cell_data%vars(indices(j))%wrote_this_step) ! interface pair already written
+        INSIST(.not.this%cell_data%vars(indices(j))%wrote_this_step, 'Interface pair was already written in this step')
       end do
     else
-      INSIST(this%allow_static_cell_data) ! static interface mode
+      INSIST(this%allow_static_cell_data, 'The writer mode does not allow static interface data')
     end if
 
     call err_ctx%capture
@@ -649,11 +649,11 @@ contains
     integer :: indices(2), j
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%root_id >= 0) ! interface registration requires an open writer
-    ASSERT(this%ctx%identical([1, this%interface_state, kind(mold)])) ! interface registration collective agreement
-    INSIST(this%interface_state == INTERFACE_UNDEFINED)
-    INSIST(this%is_temporal)
-    INSIST(this%nsteps == 0) ! interface registration precedes time stepping
+    INSIST(this%root_id >= 0, 'Registering interface data requires an open hypertree writer')
+    ASSERT(this%ctx%identical([1, this%interface_state, kind(mold)]), 'Interface registration call, state, or type differs by rank')
+    INSIST(this%interface_state == INTERFACE_UNDEFINED, 'Interface data is already registered or written')
+    INSIST(this%is_temporal, 'Registering interface data requires a temporal writer')
+    INSIST(this%nsteps == 0, 'Register interface data before time stepping starts')
 
     call err_ctx%capture
     this%interface_handles(1) = this%register_temporal_cell_data('vtkInterfaceNormals', &
@@ -691,13 +691,13 @@ contains
     integer :: var_index
     character(:), allocatable :: external_name, internal_name
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%allow_static_cell_data)
-    INSIST(this%geometry_defined)
-    INSIST(this%topology_defined)
+    INSIST(this%allow_static_cell_data, 'The writer mode does not allow static cell data')
+    INSIST(this%geometry_defined, 'Write geometry before static cell data')
+    INSIST(this%topology_defined, 'Write topology before static cell data')
     call err_ctx%capture
     dims = shape(array)
-    INSIST(size(dims) >= 1 .and. size(dims) <= 2)
-    INSIST(this%ctx%global_all(dims(size(dims)) == this%ncell))
+    INSIST(size(dims) >= 1 .and. size(dims) <= 2, 'Cell data array rank must be 1 or 2')
+    INSIST(this%ctx%global_all(dims(size(dims)) == this%ncell), 'Static cell data tuple count must match the local cell count')
     call this%reserve_cell_data_name(name, external_name, internal_name, var_index)
     call h5_write_dataset(this%ctx, this%cell_data%group_id, internal_name, array)
     call h5_write_data_name_attr(this%ctx, this%cell_data%group_id, internal_name, external_name, attribute)
@@ -713,7 +713,7 @@ contains
     ${decl}$, intent(in) :: data(..)
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%root_id >= 0)
+    INSIST(this%root_id >= 0, 'Writing field data requires an open hypertree writer')
     call err_ctx%capture
     call this%field_data%write(this%ctx, name, data, as_vector, this%data_chunk_bytes, &
         max(0,this%nsteps-merge(1,0,this%step_open)))
@@ -738,9 +738,9 @@ contains
     character(:), allocatable :: external_name, internal_name
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%nsteps >= 0) ! must be configured for temporal
-    INSIST(this%nsteps == 0) ! cannot register new dataset after time stepping has begun
-    INSIST(rank(mold) <= 1)
+    INSIST(this%nsteps >= 0, 'Registering cell data requires a temporal writer')
+    INSIST(this%nsteps == 0, 'Register cell data before time stepping starts')
+    INSIST(rank(mold) <= 1, 'Cell data mold must be a scalar or rank-one array')
 
     call err_ctx%capture
 
@@ -771,7 +771,7 @@ contains
     integer :: index
     type(vtkhdf_field_data_handle) :: handle
     type(vtkhdf_h5e_context) :: err_ctx
-    INSIST(this%nsteps == 0)
+    INSIST(this%nsteps == 0, 'Register field data before time stepping starts')
     call err_ctx%capture
     index = this%field_data%register_temporal(this%ctx, name, mold, &
         this%data_chunk_bytes)
@@ -794,21 +794,21 @@ contains
     type(vtkhdf_h5e_context) :: err_ctx
 
     index = var%index(this%root_id)
-    INSIST(this%nsteps > 0)
-    INSIST(this%step_open)
-    INSIST(this%geometry_defined)
-    INSIST(this%topology_defined)
+    INSIST(this%nsteps > 0, 'Writing temporal cell data requires time stepping to have started')
+    INSIST(this%step_open, 'Writing temporal cell data requires an open step')
+    INSIST(this%geometry_defined, 'Write geometry before temporal cell data')
+    INSIST(this%topology_defined, 'Write topology before temporal cell data')
 
     call err_ctx%capture
 
     dims = shape(array)
-    INSIST(size(dims) >= 1 .and. size(dims) <= 2)
-    INSIST(dims(size(dims)) == this%ncell)
-    INSIST(index >= 1)
-    INSIST(allocated(this%cell_data%vars))
-    INSIST(index <= size(this%cell_data%vars))
-    INSIST(this%cell_data%vars(index)%is_temporal)
-    INSIST(.not.this%cell_data%vars(index)%wrote_this_step) ! no double writing in a single step
+    INSIST(size(dims) >= 1 .and. size(dims) <= 2, 'Cell data array rank must be 1 or 2')
+    INSIST(dims(size(dims)) == this%ncell, 'Temporal cell data tuple count must match the local cell count')
+    INSIST(index >= 1, 'Cell data handle does not belong to this writer')
+    INSIST(allocated(this%cell_data%vars), 'No cell data is registered')
+    INSIST(index <= size(this%cell_data%vars), 'Cell data handle index is out of range')
+    INSIST(this%cell_data%vars(index)%is_temporal, 'Cell data handle must refer to a temporal dataset')
+    INSIST(.not.this%cell_data%vars(index)%wrote_this_step, 'Temporal cell data was already written in this step')
     this%cell_data%vars(index)%offset = this%cell_data%vars(index)%next_offset
     call h5_append_to_dataset(this%ctx, this%cell_data%group_id, this%cell_data%vars(index)%internal_name, array)
     this%cell_data%vars(index)%next_offset = this%cell_data%vars(index)%next_offset + this%ncell_tot
@@ -830,7 +830,7 @@ contains
     logical, intent(in), optional :: as_vector
     type(vtkhdf_h5e_context) :: err_ctx
     call err_ctx%capture
-    INSIST(this%step_open)
+    INSIST(this%step_open, 'Writing temporal field data requires an open step')
     call this%field_data%write_temporal(this%ctx, var%index(this%root_id), data, as_vector)
     call err_ctx%restore(0)
   end subroutine
@@ -847,7 +847,7 @@ contains
 
     call err_ctx%capture
 
-    INSIST(this%nsteps >= 0)
+    INSIST(this%nsteps >= 0, 'Starting a step requires a temporal writer')
     if (this%step_open) call this%finalize_time_step
 
     this%nsteps = this%nsteps + 1
@@ -877,15 +877,15 @@ contains
     integer :: j, index
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(this%step_open)
-    INSIST(this%geometry_defined .and. this%topology_defined)
+    INSIST(this%step_open, 'Ending a step requires an open step')
+    INSIST(this%geometry_defined .and. this%topology_defined, 'Write geometry and topology before ending a step')
 
     call err_ctx%capture
 
     if (this%interface_state == INTERFACE_TEMPORAL .and. this%nsteps == 1) then
       do j = 1, 2
         index = this%interface_handles(j)%index(this%root_id)
-        INSIST(this%cell_data%vars(index)%wrote_this_step) ! initial interface pair required, even with no cells
+        INSIST(this%cell_data%vars(index)%wrote_this_step, 'Write the initial interface pair even on ranks with no cells')
       end do
     end if
 
@@ -893,7 +893,7 @@ contains
       do j = 1, size(this%cell_data%vars)
         if (this%cell_data%vars(j)%is_temporal) then
           if (this%cell_data%vars(j)%wrote_this_step) cycle
-          INSIST(this%ctx%global_all(this%cell_data%vars(j)%last_entity_count == this%ncell))
+          INSIST(this%ctx%global_all(this%cell_data%vars(j)%last_entity_count == this%ncell), 'Rewrite cell data on count change')
         end if
       end do
     end if

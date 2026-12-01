@@ -100,16 +100,16 @@ contains
     integer(hsize_t), intent(in) :: chunk_size
     integer(hid_t) :: space_id, dcpl_id, dset_id
     integer :: ierr
-    ASSERT(ctx%identical([chunk_size]))
-    INSIST(chunk_size > 0)
+    ASSERT(ctx%identical([chunk_size]), 'Field data chunk size differs across ranks')
+    INSIST(chunk_size > 0, 'Field data chunk size must be positive')
     space_id = H5Screate([0_hsize_t,1_hsize_t], [H5S_UNLIMITED,H5S_UNLIMITED])
-    INSIST(space_id >= 0)
+    INSIST(space_id >= 0, 'H5Screate failed for the field data dataspace')
     dcpl_id = H5Pcreate(H5P_DATASET_CREATE)
-    INSIST(dcpl_id >= 0)
+    INSIST(dcpl_id >= 0, 'H5Pcreate failed for field data creation properties')
     ierr = H5Pset_chunk(dcpl_id, 2, [chunk_size,1_hsize_t])
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Pset_chunk failed for field data')
     dset_id = H5Dcreate(loc_id, name, type_id, space_id, dcpl_id=dcpl_id)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dcreate failed for field dataset: ' // trim(name))
     ierr = H5Dclose(dset_id)
     ierr = H5Pclose(dcpl_id)
     ierr = H5Sclose(space_id)
@@ -125,28 +125,28 @@ contains
     integer(hid_t) :: stored_type
     integer(hsize_t) :: dims(2), count(2), start(2)
     integer :: ierr
-    ASSERT(ctx%identical([ncomp,ntuples]))
-    INSIST(ncomp >= 0 .and. ntuples >= 0)
+    ASSERT(ctx%identical([ncomp,ntuples]), 'Field data component or tuple count differs across ranks')
+    INSIST(ncomp >= 0 .and. ntuples >= 0, 'Field data component and tuple counts must be nonnegative')
     dset_id = H5Dopen(loc_id, name)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dopen failed for field dataset: ' // trim(name))
     stored_type = H5Dget_type(dset_id)
-    INSIST(stored_type >= 0)
-    INSIST(H5Tequal(stored_type,type_id) > 0)
+    INSIST(stored_type >= 0, 'H5Dget_type failed for field dataset: ' // trim(name))
+    INSIST(H5Tequal(stored_type,type_id) > 0, 'Type differs from the stored type for field dataset: ' // trim(name))
     ierr = H5Tclose(stored_type)
     file_space = H5Dget_space(dset_id)
-    INSIST(file_space >= 0)
-    INSIST(H5Sget_simple_extent_ndims(file_space) == 2)
+    INSIST(file_space >= 0, 'H5Dget_space failed for field dataset: ' // trim(name))
+    INSIST(H5Sget_simple_extent_ndims(file_space) == 2, 'Field dataset must have a rank-two dataspace: ' // trim(name))
     ierr = H5Sget_simple_extent_dims(file_space, dims)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Sget_simple_extent_dims failed for field dataset: ' // trim(name))
     ierr = H5Sclose(file_space)
     count = [int(ntuples,hsize_t),int(ncomp,hsize_t)]
     start = [dims(1),0_hsize_t]
-    INSIST(count(1) <= huge(dims(1))-dims(1))
+    INSIST(count(1) <= huge(dims(1))-dims(1), 'Appending tuples would overflow the field dataset extent: ' // trim(name))
     dims = [dims(1)+count(1),max(dims(2),count(2))]
     ierr = H5Dset_extent(dset_id, dims)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dset_extent failed for field dataset: ' // trim(name))
     file_space = H5Dget_space(dset_id)
-    INSIST(file_space >= 0)
+    INSIST(file_space >= 0, 'H5Dget_space failed for resized field dataset: ' // trim(name))
     if (ctx%rank == 0 .and. all(count > 0)) then
       mem_space = H5Screate(count)
       ierr = H5Sselect_hyperslab(file_space, H5S_SELECT_SET, start, count)
@@ -158,8 +158,8 @@ contains
 #endif
       ierr = H5Sselect_none(file_space)
     end if
-    INSIST(mem_space >= 0)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(mem_space >= 0, 'Failed to create a memory dataspace for field dataset: ' // trim(name))
+    INSIST(ctx%global_all(ierr >= 0), 'Failed to select the write region for field dataset: ' // trim(name))
   end subroutine
 
 #:for s in num_specs
@@ -194,13 +194,13 @@ contains
         ierr = H5Dwrite(dset_id, ${s["h5type"]}$, data, mem_space, file_space, dxpl)
 #endif
       rank default
-        INSIST(.false.)
+        INSIST(.false., 'Field data array rank must be 0, 1, or 2')
       end select
     else
       dummy = 0
       ierr = H5Dwrite(dset_id, ${s["h5type"]}$, [dummy], mem_space, file_space, dxpl)
     end if
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dwrite failed for field dataset: ' // trim(name))
     ierr = H5Pclose(dxpl)
     ierr = H5Sclose(mem_space)
     ierr = H5Sclose(file_space)
@@ -226,26 +226,26 @@ contains
     real(real64), target :: fill64
 #endif
     integer :: j, first, ierr
-    INSIST(all(dims >= 0))
-    INSIST(value_bytes > 0 .and. chunk_bytes > 0)
+    INSIST(all(dims >= 0), 'Dataset dimensions must be nonnegative')
+    INSIST(value_bytes > 0 .and. chunk_bytes > 0, 'Value and chunk sizes in bytes must be positive')
     first = 1
     if (present(maxdims)) then
-      INSIST(size(maxdims) == size(dims))
+      INSIST(size(maxdims) == size(dims), 'Current and maximum dataset shapes must have the same rank')
       if (maxdims(1) == H5S_UNLIMITED) first = 2
     end if
     chunks = 1
     remaining = max(1_hsize_t, chunk_bytes / value_bytes)
     do j = size(dims), first, -1
-      INSIST(dims(j) > 0)
+      INSIST(dims(j) > 0, 'Fixed chunk dimensions must be positive')
       chunks(j) = min(dims(j), remaining)
       remaining = max(1_hsize_t, remaining / chunks(j))
     end do
     space_id = H5Screate(dims, maxdims)
-    INSIST(space_id >= 0)
+    INSIST(space_id >= 0, 'H5Screate failed for dataset: ' // trim(name))
     dcpl_id = H5Pcreate(H5P_DATASET_CREATE)
-    INSIST(dcpl_id >= 0)
+    INSIST(dcpl_id >= 0, 'H5Pcreate failed for dataset creation properties')
     ierr = H5Pset_chunk(dcpl_id, size(chunks), chunks)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Pset_chunk failed for dataset: ' // trim(name))
     ! NaN filling diagnoses missing real data in Debug builds only.
     ! Other builds skip physical filling; unwritten real values are undefined.
     ! Integer fields retain HDF5's default zero fill (including ghost masks).
@@ -261,10 +261,10 @@ contains
         ierr = H5Pset_fill_value(dcpl_id, type_id, c_loc(fill64))
       end if
 #endif
-      INSIST(ierr >= 0)
+      INSIST(ierr >= 0, 'H5Pset_fill_time failed for dataset: ' // trim(name))
     end if
     dset_id = H5Dcreate(loc_id, name, type_id, space_id, dcpl_id=dcpl_id)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dcreate failed for dataset: ' // trim(name))
     ierr = H5Sclose(space_id)
     ierr = H5Pclose(dcpl_id)
   end subroutine
@@ -278,18 +278,18 @@ contains
     integer(hsize_t), allocatable :: dims(:)
     integer :: ierr, ndims
     space_id = H5Dget_space(dset_id)
-    INSIST(space_id >= 0)
+    INSIST(space_id >= 0, 'H5Dget_space failed when extending the geometry dataset')
     ndims = H5Sget_simple_extent_ndims(space_id)
-    INSIST(ndims > 0)
+    INSIST(ndims > 0, 'Geometry dataset must have a positive dataspace rank')
     allocate(dims(ndims))
     ierr = H5Sget_simple_extent_dims(space_id, dims)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Sget_simple_extent_dims failed for the geometry dataset')
     ierr = H5Sclose(space_id)
     offset = dims(1)
-    INSIST(offset < huge(offset))
+    INSIST(offset < huge(offset), 'Extending the geometry dataset would overflow its extent')
     dims(1) = offset + 1
     ierr = H5Dset_extent(dset_id, dims)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dset_extent failed for the geometry dataset')
   end subroutine
 
   subroutine region_spaces(ctx, dset_id, mem_dims, mem_start, mem_count, file_start, file_count, &
@@ -300,7 +300,7 @@ contains
     integer(hid_t), intent(out) :: mem_space, file_space
     integer :: ierr, n
     file_space = H5Dget_space(dset_id)
-    INSIST(file_space >= 0)
+    INSIST(file_space >= 0, 'H5Dget_space failed for the dataset write region')
     if (any(mem_count == 0)) then
 #ifdef HDF5_NULL_MEMSPACE_BUG
       mem_space = empty_memory_space()
@@ -311,13 +311,13 @@ contains
     else
       n = size(mem_dims)
       mem_space = H5Screate(mem_dims(n:1:-1))
-      INSIST(mem_space >= 0)
+      INSIST(mem_space >= 0, 'H5Screate failed for the memory write region')
       ierr = H5Sselect_hyperslab(mem_space, H5S_SELECT_SET, mem_start(n:1:-1), mem_count(n:1:-1))
-      INSIST(ierr >= 0)
+      INSIST(ierr >= 0, 'H5Sselect_hyperslab failed for the memory write region')
       ierr = H5Sselect_hyperslab(file_space, H5S_SELECT_SET, file_start, file_count)
     end if
-    INSIST(mem_space >= 0)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(mem_space >= 0, 'Failed to create the memory dataspace for the write region')
+    INSIST(ctx%global_all(ierr >= 0), 'Failed to select the file dataspace for the write region')
   end subroutine
 
 #:for s in num_specs
@@ -343,7 +343,7 @@ contains
     else
       ierr = H5Dwrite(dset_id, ${s["h5type"]}$, array, mem_space, file_space, dxpl)
     end if
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dwrite failed for the dataset write region')
     ierr = H5Pclose(dxpl)
     ierr = H5Sclose(mem_space)
     ierr = H5Sclose(file_space)
@@ -360,14 +360,14 @@ contains
     integer(hid_t) :: dset_id
     integer :: ierr
     dset_id = H5Dopen(grp_id, dataset_name)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dopen failed when setting metadata for dataset: ' // trim(dataset_name))
     call h5_write_attr(ctx, dset_id, 'Name', external_name)
     if (present(attribute)) then
-      ASSERT(ctx%identical(trim(attribute)))
+      ASSERT(ctx%identical(trim(attribute)), 'Dataset attribute designation differs across ranks')
       if (attribute /= '') call h5_write_attr(ctx, dset_id, 'Attribute', trim(attribute))
     end if
     ierr = H5Dclose(dset_id)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dclose failed after setting metadata for dataset: ' // trim(dataset_name))
   end subroutine
 
 #:for s in num_specs
@@ -402,9 +402,9 @@ contains
       ierr = H5Awrite(attr_id, type_id, value)
 #endif
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Numeric HDF5 attribute array rank must be 0, 1, or 2')
     end select
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Awrite failed for numeric attribute: ' // trim(name))
 
     ierr = H5Aclose(attr_id)
 
@@ -429,9 +429,9 @@ contains
     integer :: ierr
 
     type_id = H5Tcopy(H5T_NATIVE_CHARACTER)
-    INSIST(type_id > 0)
+    INSIST(type_id > 0, 'H5Tcopy failed for character attribute: ' // trim(name))
     ierr = H5Tset_size(type_id, len(value, kind=c_size_t))
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Tset_size failed for character attribute: ' // trim(name))
 
     call get_attr_id(ctx, obj_id, name, type_id, shape(value, hsize_t), attr_id)
 
@@ -446,10 +446,10 @@ contains
     rank (2)
       ierr = H5Awrite(attr_id, type_id, value)
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Character HDF5 attribute array rank must be 0, 1, or 2')
     end select
 #endif
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Awrite failed for character attribute: ' // trim(name))
 
     ierr = H5Aclose(attr_id)
     ierr = H5Tclose(type_id)
@@ -472,11 +472,11 @@ contains
     htri = H5Aexists(obj_id, name)
     if (ctx%global_all(htri > 0)) then
       attr_id = H5Aopen(obj_id, name)
-      INSIST(attr_id > 0)
+      INSIST(attr_id > 0, 'H5Aopen failed for attribute: ' // trim(name))
       block ! Check that the input type matches the file type
         integer(hid_t) :: file_type_id
         file_type_id = H5Aget_type(attr_id)
-        INSIST(ctx%global_all(H5Tequal(file_type_id, type_id) > 0))
+        INSIST(ctx%global_all(H5Tequal(file_type_id, type_id) > 0), 'Incompatible HDF5 type for attribute: ' // trim(name))
         ierr = H5Tclose(file_type_id)
       end block
       block ! Check that the input shape matches the file type
@@ -486,18 +486,18 @@ contains
         file_space_id = H5Aget_space(attr_id)
         file_ndims = H5Sget_simple_extent_ndims(file_space_id)
         ! Check rank compatibility (scalar = 0)
-        INSIST(ctx%global_all(file_ndims == size(dims)))
+        INSIST(ctx%global_all(file_ndims == size(dims)), 'Incompatible dataspace rank for attribute: ' // trim(name))
         if (file_ndims > 0) then ! Check dimensions if not scalar
           allocate(file_dims(file_ndims))
           ierr = H5Sget_simple_extent_dims(file_space_id, file_dims)
           ! Note: file_dims is C-ordered, dims is Fortran-ordered
-          INSIST(ctx%global_all(all(file_dims == dims(size(dims):1:-1))))
+          INSIST(ctx%global_all(all(file_dims == dims(size(dims):1:-1))), 'Incompatible shape for attribute: ' // trim(name))
         end if
         ierr = H5Sclose(file_space_id)
       end block
       return
     else if (ctx%global_any(htri /= 0)) then
-      INSIST(.false.) ! ranks disagree on existence of the attribute
+      INSIST(.false., 'Ranks disagree on the existence of attribute: ' // trim(name))
     end if
 
     !! It doesn't exist, so create it
@@ -513,10 +513,10 @@ contains
         space_id = H5Screate(c_dims)
       end block
     end select
-    INSIST(space_id >= 0)
+    INSIST(space_id >= 0, 'H5Screate failed for attribute: ' // trim(name))
 
     attr_id = H5Acreate(obj_id, name, type_id, space_id)
-    INSIST(ctx%global_all(attr_id >= 0))
+    INSIST(ctx%global_all(attr_id >= 0), 'H5Acreate failed for attribute: ' // trim(name))
 
     ierr = H5Sclose(space_id)
 
@@ -569,9 +569,9 @@ contains
       ierr = H5Dwrite(dset_id, type_id, array, mem_space_id, data_space_id, dxpl_id)
 #endif
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Dataset array rank must be 0, 1, or 2')
     end select
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dwrite failed for dataset: ' // trim(name))
 
     !! Cleanup
     ierr = H5Pclose(dxpl_id)
@@ -614,10 +614,10 @@ contains
       if (size(dims) > 1) mem_dims = dims(size(dims):1:-1) ! reverse order for the C shape
     end if
 
-    INSIST(ctx%global_all(all(mem_dims(2:) > 0)))
+    INSIST(ctx%global_all(all(mem_dims(2:) > 0)), 'Fixed dataset dimensions must be positive on all ranks')
 
     if (present(root)) then
-      INSIST(ctx%global_all((root >= 0) .and. (root < ctx%size)))
+      INSIST(ctx%global_all((root >= 0) .and. (root < ctx%size)), 'Dataset writer root rank is outside the communicator')
       rank_writes = (root == ctx%rank)
     else
       rank_writes = .true.
@@ -627,13 +627,13 @@ contains
 
     !! Create the dataset
     call ctx%global_sum(mem_dims(1), n)
-    INSIST(n > 0) ! writing an empy dataset not allowed
+    INSIST(n > 0, 'Dataset must contain at least one tuple across all ranks: ' // trim(name))
     data_dims = mem_dims
     data_dims(1) = n
     data_space_id = H5Screate(data_dims)
-    INSIST(data_space_id > 0)
+    INSIST(data_space_id > 0, 'H5Screate failed for dataset: ' // trim(name))
     dset_id = H5Dcreate(loc_id, name, type_id, data_space_id)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dcreate failed for dataset: ' // trim(name))
 
     !! Starting index for the dataset hyperslab for this rank
     allocate(start, mold=mem_dims)
@@ -650,7 +650,7 @@ contains
       mem_space_id = H5Screate(H5S_NULL)
 #endif
     end if
-    INSIST(mem_space_id > 0)
+    INSIST(mem_space_id > 0, 'Failed to create a memory dataspace for dataset: ' // trim(name))
 
     !! Create the dataspace for the part of dataset to be written by this rank
     if (rank_writes .and. mem_dims(1) > 0) then
@@ -659,7 +659,7 @@ contains
     else ! rank contributes nothing
       ierr = H5Sselect_none(data_space_id)
     end if
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'Failed to select the file dataspace for dataset: ' // trim(name))
 
   end subroutine write_dataset_common
 
@@ -701,12 +701,12 @@ contains
     integer(hsize_t), allocatable :: c_dims(:), maxdims(:), chunk_dims(:)
 
     htri = H5Lexists(loc_id, name)
-    INSIST(ctx%global_all(htri == 0)) ! Should not exist
+    INSIST(ctx%global_all(htri == 0), 'Expected an unused dataset name: ' // trim(name))
 
     c_dims = [0_hsize_t, dims(size(dims):1:-1)] ! first dimension is unlimited
 
-    INSIST(ctx%global_all(all(c_dims(2:) > 0)))
-    INSIST(ctx%global_all(chunk_size > 0))
+    INSIST(ctx%global_all(all(c_dims(2:) > 0)), 'Fixed dimensions of an unlimited dataset must be positive')
+    INSIST(ctx%global_all(chunk_size > 0), 'Unlimited dataset chunk size must be positive on all ranks')
 
     maxdims = c_dims
     maxdims(1) = H5S_UNLIMITED
@@ -714,16 +714,16 @@ contains
     chunk_dims(1) = chunk_size
 
     space_id = H5Screate(c_dims, maxdims)
-    INSIST(space_id > 0)
+    INSIST(space_id > 0, 'H5Screate failed for unlimited dataset: ' // trim(name))
 
     dcpl_id = H5Pcreate(H5P_DATASET_CREATE)
-    INSIST(dcpl_id > 0)
+    INSIST(dcpl_id > 0, 'H5Pcreate failed for unlimited dataset creation properties')
 
     ierr = H5Pset_chunk(dcpl_id, size(chunk_dims), chunk_dims)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Pset_chunk failed for unlimited dataset: ' // trim(name))
 
     dset_id = H5Dcreate(loc_id, name, type_id, space_id, dcpl_id=dcpl_id)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dcreate failed for unlimited dataset: ' // trim(name))
 
     ierr = h5Sclose(space_id)
     ierr = h5Pclose(dcpl_id)
@@ -778,9 +778,9 @@ contains
       ierr = H5Dwrite(dset_id, type_id, array, mem_space_id, data_space_id, dxpl_id)
 #endif
     rank default
-      INSIST(.false.)
+      INSIST(.false., 'Appended dataset array rank must be 0, 1, or 2')
     end select
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dwrite failed while appending to dataset: ' // trim(name))
 
     ierr = H5Pclose(dxpl_id)
     ierr = h5sclose(mem_space_id)
@@ -824,30 +824,30 @@ contains
 
     !! Open the dataset and get its current shape (DATA_DIMS)
     dset_id = H5Dopen(loc_id, name)
-    INSIST(ctx%global_all(dset_id >= 0))
+    INSIST(ctx%global_all(dset_id >= 0), 'H5Dopen failed for dataset: ' // trim(name))
     data_space_id = H5Dget_space(dset_id)
-    INSIST(data_space_id > 0)
+    INSIST(data_space_id > 0, 'H5Dget_space failed for dataset: ' // trim(name))
     ndims = H5Sget_simple_extent_ndims(data_space_id)
-    INSIST(ndims > 0)
+    INSIST(ndims > 0, 'Dataset must have a positive dataspace rank: ' // trim(name))
     allocate(data_dims(ndims))
     ndims = H5Sget_simple_extent_dims(data_space_id, data_dims)
-    INSIST(ndims > 0)
+    INSIST(ndims > 0, 'H5Sget_simple_extent_dims failed for dataset: ' // trim(name))
     ierr = H5Sclose(data_space_id)
 
-    INSIST(ctx%global_all(all(mem_dims(2:) > 0)))
+    INSIST(ctx%global_all(all(mem_dims(2:) > 0)), 'Fixed dimensions of appended data must be positive')
 
     !! Ensure the data rank and fixed extents match the dataset
-    INSIST(ctx%global_all(size(mem_dims) == size(data_dims)))
-    INSIST(ctx%global_all(all(mem_dims(2:) == data_dims(2:))))
+    INSIST(ctx%global_all(size(mem_dims) == size(data_dims)), 'Appended data rank differs from the dataset rank: ' // trim(name))
+    INSIST(ctx%global_all(all(mem_dims(2:) == data_dims(2:))), 'Appended data fixed dimensions are incompatible: ' // trim(name))
 
     !! Ensure the data type matches the dataset
     dset_type_id = H5Dget_type(dset_id)
-    INSIST(dset_type_id > 0)
-    INSIST(ctx%global_all(H5Tequal(dset_type_id, type_id) > 0))
+    INSIST(dset_type_id > 0, 'H5Dget_type failed for dataset: ' // trim(name))
+    INSIST(ctx%global_all(H5Tequal(dset_type_id, type_id) > 0), 'Appended data type differs from the dataset type: ' // trim(name))
     ierr = H5Tclose(dset_type_id)
 
     if (present(root)) then
-      INSIST(ctx%global_all((root >= 0) .and. (root < ctx%size)))
+      INSIST(ctx%global_all((root >= 0) .and. (root < ctx%size)), 'Dataset writer root rank is outside the communicator')
       rank_writes = (root == ctx%rank)
     else
       rank_writes = .true.
@@ -865,7 +865,7 @@ contains
     call ctx%global_sum(mem_dims(1), n)
     data_dims(1) = data_dims(1) + n
     ierr = H5Dset_extent(dset_id, data_dims)
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'H5Dset_extent failed for dataset: ' // trim(name))
 
     if (mem_dims(1) > 0) then
       mem_space_id = H5Screate(mem_dims)
@@ -876,17 +876,17 @@ contains
       mem_space_id = H5Screate(H5S_NULL)
 #endif
     end if
-    INSIST(mem_space_id > 0)
+    INSIST(mem_space_id > 0, 'Failed to create a memory dataspace for appended data: ' // trim(name))
 
     !! Create the dataspace corresponding to appended elements in dataset
     data_space_id = H5Dget_space(dset_id)
-    INSIST(data_space_id > 0)
+    INSIST(data_space_id > 0, 'H5Dget_space failed for resized dataset: ' // trim(name))
     if (rank_writes .and. mem_dims(1) > 0) then
       ierr = H5Sselect_hyperslab(data_space_id, H5S_SELECT_SET, start, mem_dims)
     else ! rank contributes nothing
       ierr = H5Sselect_none(data_space_id)
     end if
-    INSIST(ctx%global_all(ierr >= 0))
+    INSIST(ctx%global_all(ierr >= 0), 'Failed to select the file dataspace for appended data: ' // trim(name))
 
   end subroutine append_to_dataset_common
 
@@ -902,9 +902,9 @@ contains
     integer(hid_t) :: space_id
     integer :: ierr
     space_id = H5Screate([1_hsize_t])
-    INSIST(space_id >= 0)
+    INSIST(space_id >= 0, 'H5Screate failed for the empty memory selection')
     ierr = H5Sselect_none(space_id)
-    INSIST(ierr >= 0)
+    INSIST(ierr >= 0, 'H5Sselect_none failed for the empty memory selection')
   end function
 #endif
 

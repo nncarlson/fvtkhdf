@@ -73,20 +73,21 @@ These tests protect API ordering and handle-usage assertions that intentionally
 abort. Most use `WILL_FAIL`. `vtkhdf_image_fail_unstructured_duplicate` instead uses
 `vtkhdf_expect_assertion.py` to require both a nonzero exit and the specific
 duplicate-write assertion diagnostic. Its UnstructuredGrid setup runs independently of the
-ImageData setup, and the expected source location is resolved from the template
-so unrelated setup errors cannot satisfy the test.
+ImageData setup. The checker resolves the expected source location from the
+message in the template and requires both in the output.
 
-Repeatable `--assertion` options allow a test to accept any of several precise
-assertion locations. The interface `operation_agreement` test accepts either
+Repeatable `--message` options allow a test to accept any of several specific
+diagnostics. The interface `operation_agreement` test accepts either
 the write-side or registration-side agreement assertion: any rank may abort
 first. `vtkhdf_expect_assertion_checks` verifies both alternatives with isolated
 diagnostics, including a surviving nonzero-rank log, while still rejecting
 unrelated errors, successful commands, missing diagnostics, and stale logs.
 
 `vtkhdf_assert_returning_mpi` compiles the actual fatal handler with isolated,
-test-only MPI and HDF5 modules. Its `MPI_Abort` deliberately returns; the checker
-requires a failed `INSIST` to call `MPI_Abort` and exit unsuccessfully, while a
-successful `INSIST` must exit normally without calling `MPI_Abort`. The driver
+test-only MPI and HDF5 modules. Its `MPI_Abort` deliberately returns. The
+checker requires a failed `INSIST` to print its message before calling
+`MPI_Abort` and exit unsuccessfully. It requires the same behavior for a failed
+`ASSERT` in Debug and a normal exit for that case in other builds. The driver
 ends normally if the fatal handler returns, so the exit status detects a missing
 local termination. The test runs as one process,
 without real MPI/HDF5 libraries or an MPI launcher, in both serial and MPI

@@ -163,14 +163,14 @@ contains
     integer :: ierr
     type(vtkhdf_h5e_context) :: err_ctx
 
-    INSIST(composite_type == "MultiBlockDataSet" .or. composite_type == "PartitionedDataSetCollection")
+    INSIST(composite_type == "MultiBlockDataSet" .or. composite_type == "PartitionedDataSetCollection", 'Invalid composite type')
 
     call init_hdf5
     call err_ctx%capture
 
     this%data_chunk_bytes = 128_int64*1024
     if (present(data_chunk_bytes)) this%data_chunk_bytes = data_chunk_bytes
-    INSIST(this%data_chunk_bytes > 0)
+    INSIST(this%data_chunk_bytes > 0, 'Data chunk size must be positive')
 
 #ifdef USE_MPI
     call this%file%open(filename, comm, stat, errmsg)
@@ -188,11 +188,11 @@ contains
     flag = ior(H5P_CRT_ORDER_TRACKED, H5P_CRT_ORDER_INDEXED)
     gcpl = H5Pcreate(H5P_GROUP_CREATE)
     stat = H5Pset_link_creation_order(gcpl, flag)
-    INSIST(stat == 0)
+    INSIST(stat == 0, 'H5Pset_link_creation_order failed for VTKHDF')
 
     !! Create the root VTKHDF group and write its attributes
     this%vtk_id = H5Gcreate(this%file%id, 'VTKHDF', gcpl_id=gcpl)
-    INSIST(this%file%ctx%global_all(this%vtk_id >= 0))
+    INSIST(this%file%ctx%global_all(this%vtk_id >= 0), 'H5Gcreate failed for VTKHDF')
 
     call h5_write_attr(this%file%ctx, this%vtk_id, 'Version', vtkhdf_version)
 
@@ -201,7 +201,7 @@ contains
     !! Create the Assembly group
     this%ass_id = H5Gcreate(this%vtk_id, 'Assembly', gcpl_id=gcpl)
     ierr = H5Pclose(gcpl)
-    INSIST(this%file%ctx%global_all(this%ass_id >= 0))
+    INSIST(this%file%ctx%global_all(this%ass_id >= 0), 'H5Gcreate failed for Assembly')
 
     stat = 0
     call err_ctx%restore(stat)
@@ -269,14 +269,14 @@ contains
     character(16) :: group_name
     character(:), allocatable :: external_name, internal_name
 
-    INSIST(this%file%id >= 0)
-    INSIST(.not.this%assembly%committed)
+    INSIST(this%file%id >= 0, 'Adding a block requires an open composite file')
+    INSIST(.not.this%assembly%committed, 'Cannot add a block after assembly is committed')
 
     mode_ = VTKHDF_STATIC
     if (present(mode)) mode_ = mode
     ! Temporal blocks must exist before the common timeline starts.
     if (mode_ > VTKHDF_STATIC) then
-      INSIST(.not.this%start_time_step_called)
+      INSIST(.not.this%start_time_step_called, 'Cannot add a temporal block after time stepping starts')
     end if
 
     call resolve_record_name(name, 'Unamed_Block', external_name, internal_name, this%registry%blocks)
@@ -321,13 +321,13 @@ contains
       call dataset%init(this%vtk_id, trim(group_name), this%file%ctx, mode_, this%data_chunk_bytes)
       call dataset%set_block_metadata(this%next_block_index, external_name)
     class default
-      INSIST(.false.)
+      INSIST(.false., 'Unsupported writer type for composite block')
     end select
     this%is_temporal = this%is_temporal .or. dataset%temporal_enabled()
     this%next_block_index = this%next_block_index + 1
 
     ierr = H5Lcreate_soft('/VTKHDF/' // trim(group_name), this%ass_id, internal_name)
-    INSIST(this%file%ctx%global_all(ierr >= 0))
+    INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Lcreate_soft failed for assembly block')
     call err_ctx%restore(0)
 
   end subroutine add_block_impl
@@ -347,7 +347,7 @@ contains
     type(vtkhdf_h5e_context) :: err_ctx
     integer :: j
     call err_ctx%capture
-    INSIST(this%is_temporal)
+    INSIST(this%is_temporal, 'Starting a time step requires a temporal composite file')
     this%start_time_step_called = .true.
     if (allocated(this%registry%blocks)) then
       do j = 1, size(this%registry%blocks)
@@ -364,7 +364,7 @@ contains
     type(vtkhdf_h5e_context) :: err_ctx
     integer :: j
     call err_ctx%capture
-    INSIST(this%is_temporal)
+    INSIST(this%is_temporal, 'Ending a time step requires a temporal composite file')
     if (allocated(this%registry%blocks)) then
       do j = 1, size(this%registry%blocks)
         associate (b => this%registry%blocks(j)%b)
@@ -387,12 +387,12 @@ contains
     type(assembly_node), allocatable :: grown(:)
     integer :: p, j, capacity
 
-    INSIST(this%file%id >= 0)
-    INSIST(.not.this%assembly%committed)
+    INSIST(this%file%id >= 0, 'Adding an assembly group requires an open file')
+    INSIST(.not.this%assembly%committed, 'Cannot add a group after assembly is committed')
 
     p = 0
     if (present(parent)) p = parent
-    INSIST(p >= 0 .and. p <= this%assembly%nnodes)
+    INSIST(p >= 0 .and. p <= this%assembly%nnodes, 'Assembly group parent index is out of range')
     if (.not.allocated(this%assembly%nodes)) allocate(this%assembly%nodes(0:7))
 
     node = this%assembly%nnodes + 1
@@ -421,15 +421,15 @@ contains
 
     integer :: p, j, slot
 
-    INSIST(this%file%id >= 0)
-    INSIST(.not.this%assembly%committed)
+    INSIST(this%file%id >= 0, 'Adding an assembly block requires an open file')
+    INSIST(.not.this%assembly%committed, 'Cannot add a block reference after assembly is committed')
 
     ! Allocating NODES also marks the start of custom Assembly construction.
     if (.not.allocated(this%assembly%nodes)) allocate(this%assembly%nodes(0:7))
 
     p = 0
     if (present(parent)) p = parent
-    INSIST(p >= 0 .and. p <= this%assembly%nnodes)
+    INSIST(p >= 0 .and. p <= this%assembly%nnodes, 'Assembly block parent index is out of range')
 
     ! Find DATASET's registry slot by pointer identity. A match establishes
     ! that DATASET belongs to this file.
@@ -442,7 +442,7 @@ contains
         end if
       end do
     end if
-    INSIST(slot > 0)
+    INSIST(slot > 0, 'Block handle does not belong to this composite file')
 
     ! Append a block reference under node P unless it is already present.
     ! Duplicate references retain their original position.
@@ -478,26 +478,26 @@ contains
     integer(hid_t) :: gcpl
     integer :: j, ierr
 
-    INSIST(this%file%id >= 0)
+    INSIST(this%file%id >= 0, 'Committing the assembly requires an open file')
 #ifndef NDEBUG
     call check_assembly_agreement(this)
 #endif
-    INSIST(.not.this%assembly%committed)
+    INSIST(.not.this%assembly%committed, 'Assembly is already committed')
     if (allocated(this%assembly%nodes)) then
       call resolve_assembly(this)
       call err_ctx%capture
       ! The registry knows every existing flat link; no HDF5 traversal is needed.
       do j = 1, this%next_block_index
         ierr = H5Ldelete(this%ass_id, this%registry%blocks(j)%internal_name)
-        INSIST(this%file%ctx%global_all(ierr >= 0))
+        INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Ldelete failed for the assembly block link')
       end do
       gcpl = H5Pcreate(H5P_GROUP_CREATE)
-      INSIST(this%file%ctx%global_all(gcpl >= 0))
+      INSIST(this%file%ctx%global_all(gcpl >= 0), 'H5Pcreate failed for assembly group properties')
       ierr = H5Pset_link_creation_order(gcpl, int(ior(H5P_CRT_ORDER_TRACKED,H5P_CRT_ORDER_INDEXED),c_int))
-      INSIST(this%file%ctx%global_all(ierr >= 0))
+      INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Pset_link_creation_order failed for assembly groups')
       call write_assembly(this, 0, this%ass_id, gcpl)
       ierr = H5Pclose(gcpl)
-      INSIST(this%file%ctx%global_all(ierr >= 0))
+      INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Pclose failed for assembly group properties')
       call err_ctx%restore(0)
     end if
     ! With no custom construction the flat hierarchy is already correct.
@@ -582,14 +582,14 @@ contains
         select case (child%kind)
         case (ASSEMBLY_NODE_CHILD)
           id = H5Gcreate(parent_id, child%internal_name, gcpl_id=gcpl)
-          INSIST(this%file%ctx%global_all(id >= 0))
+          INSIST(this%file%ctx%global_all(id >= 0), 'H5Gcreate failed for assembly group')
           call write_assembly(this, child%index, id, gcpl)
           ierr = H5Gclose(id)
-          INSIST(this%file%ctx%global_all(ierr >= 0))
+          INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Gclose failed for assembly group')
         case (ASSEMBLY_BLOCK_CHILD)
           ierr = H5Lcreate_soft('/VTKHDF/'//this%registry%blocks(child%index)%storage_name, &
                                parent_id, child%internal_name)
-          INSIST(this%file%ctx%global_all(ierr >= 0))
+          INSIST(this%file%ctx%global_all(ierr >= 0), 'H5Lcreate_soft failed for assembly block')
         end select
       end associate
     end do
@@ -608,20 +608,20 @@ contains
 
     state = [merge(1,0,this%assembly%committed), merge(1,0,allocated(this%assembly%nodes)), &
              this%assembly%nnodes, this%next_block_index]
-    ASSERT(this%file%ctx%identical(state))
+    ASSERT(this%file%ctx%identical(state), 'Composite assembly state differs across ranks')
     do j = 1, this%next_block_index
-      ASSERT(this%file%ctx%identical(this%registry%blocks(j)%internal_name))
-      ASSERT(this%file%ctx%identical(this%registry%blocks(j)%storage_name))
+      ASSERT(this%file%ctx%identical(this%registry%blocks(j)%internal_name), 'Block internal names differ across ranks')
+      ASSERT(this%file%ctx%identical(this%registry%blocks(j)%storage_name), 'Block storage names differ across ranks')
     end do
     if (.not.allocated(this%assembly%nodes)) return
     do p = 0, this%assembly%nnodes
       associate (node => this%assembly%nodes(p))
         if (p /= 0) then
-          ASSERT(this%file%ctx%identical(node%requested_name))
+          ASSERT(this%file%ctx%identical(node%requested_name), 'Assembly group names differ across ranks')
         end if
-        ASSERT(this%file%ctx%identical([node%nchildren]))
+        ASSERT(this%file%ctx%identical([node%nchildren]), 'Assembly child counts differ across ranks')
         do j = 1, node%nchildren
-          ASSERT(this%file%ctx%identical([node%children(j)%kind, node%children(j)%index]))
+          ASSERT(this%file%ctx%identical([node%children(j)%kind, node%children(j)%index]), 'Assembly children differ by rank')
         end do
       end associate
     end do
