@@ -13,7 +13,8 @@
 !! Intended usage is to manage the HDF5 error context at public API boundaries:
 !! call CAPTURE on entry and call RESTORE before each return. Internal
 !! procedures inherit the active context and need not manage it. On unsuccessful
-!! returns (STAT /= 0), the error stack is preserved for the caller to inspect.
+!! returns (STAT /= 0), RESTORE leaves the current error stack available to the
+!! caller. Save and reinstate the stack around HDF5 cleanup calls that clear it.
 !!
 !! SPDX-License-Identifier: BSD-2-Clause
 !!

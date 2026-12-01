@@ -99,18 +99,24 @@ File Creation and Management
 
    call file%create(filename, [comm,] stat, errmsg [, data_chunk_bytes])
 
-   Create a new VTKHDF file with the composite dataset type selected by the
-   file type declaration. Modes are selected per block; there is no file-level
-   ``mode`` argument.
+   Create a VTKHDF file with the composite dataset type selected by the file
+   type declaration, truncating the file if it already exists. Select the
+   writer mode when adding each block.
 
    * ``filename``: output file path, normally ending in ``.vtkhdf``.
    * ``comm``: MPI communicator, omitted in serial builds. With
      ``USE_MPI_F08=ON`` (default), either ``integer`` or ``type(MPI_Comm)`` is
      accepted. With ``USE_MPI_F08=OFF``, only ``integer`` is accepted.
-   * ``stat``: output status code; zero indicates success.
-   * ``errmsg``: allocated error message when ``stat /= 0``.
+   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
+     truncate the file, for example because the parent directory is missing or
+     permissions are insufficient.
+   * ``errmsg``: allocated error message including the filename on failure.
    * ``data_chunk_bytes``: optional positive ``int64`` target chunk size,
      defaulting to ``128*1024`` (128 KiB), used by every block.
+
+   In MPI builds, every rank in the communicator receives the same ``stat``
+   and, on failure, the same ``errmsg``. See :ref:`error-handling` for HDF5
+   diagnostics and fatal errors.
 
 .. method-doc::
 

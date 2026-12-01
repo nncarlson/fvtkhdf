@@ -22,21 +22,24 @@ VTK dataset type: ``vtkhdf_image_file``, ``vtkhdf_rectilinear_file``, or
 
    call file%create(filename, [comm,] stat, errmsg [, mode] [, data_chunk_bytes])
 
-   Create a new file.
+   Create a VTKHDF file, truncating it if it already exists.
 
    * ``filename``: path to the file to create. The recommended extension is
      ``.vtkhdf``.
    * ``comm``: MPI communicator, omitted in serial builds. With
      ``USE_MPI_F08=ON`` (default), either ``integer`` or ``type(MPI_Comm)`` is
      accepted. With ``USE_MPI_F08=OFF``, only ``integer`` is accepted.
-   * ``stat``: output status code; zero indicates success.
-   * ``errmsg``: allocated error message when ``stat /= 0``.
+   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
+     truncate the file, for example because the parent directory is missing or
+     permissions are insufficient.
+   * ``errmsg``: allocated error message including the filename on failure.
    * ``mode``: optional supported writer mode; defaults to ``VTKHDF_STATIC``.
    * ``data_chunk_bytes``: optional positive ``int64`` target chunk
      size in bytes for point and cell data; defaults to ``128*1024`` (128 KiB).
 
-   In MPI builds, all input arguments are identical on all ranks, and all
-   ranks return identical ``stat`` and ``errmsg`` values.
+   In MPI builds, all input arguments must match across the communicator.
+   Every rank receives the same ``stat`` and, on failure, the same ``errmsg``.
+   See :ref:`error-handling` for HDF5 diagnostics and fatal errors.
 
 .. method-doc::
 

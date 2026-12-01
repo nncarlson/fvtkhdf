@@ -178,7 +178,6 @@ contains
     call this%file%open(filename, stat, errmsg)
 #endif
     if (stat /= 0) then
-      errmsg = errmsg // ' "' // filename // '"'
       call err_ctx%restore(stat)
       return
     end if

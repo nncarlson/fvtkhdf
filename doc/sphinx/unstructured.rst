@@ -29,7 +29,7 @@ File Creation and Management
 
    call file%create(filename, [comm,] stat, errmsg [, mode] [, data_chunk_bytes])
 
-   Create a new VTKHDF UnstructuredGrid file.
+   Create a VTKHDF UnstructuredGrid file, truncating it if it already exists.
 
    * ``filename``: path to the file to create. The recommended extension is
      ``.vtkhdf``.
@@ -43,11 +43,14 @@ File Creation and Management
      ``VTKHDF_STATIC``.
    * ``data_chunk_bytes``: target chunk size in bytes for chunked datasets
      storing mesh-sized data. The default is ``128*1024`` (128 KiB).
-   * ``stat``: status code. ``stat == 0`` indicates success.
-   * ``errmsg``: allocated error message when ``stat /= 0``.
+   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
+     truncate the file, for example because the parent directory is missing or
+     permissions are insufficient.
+   * ``errmsg``: allocated error message including the filename on failure.
 
-   In the MPI build, ``stat`` and ``errmsg`` are collective outputs;
-   all ranks return identical values.
+   In MPI builds, every rank in the communicator receives the same ``stat``
+   and, on failure, the same ``errmsg``. See :ref:`error-handling` for HDF5
+   diagnostics and fatal errors.
 
 .. method-doc::
 

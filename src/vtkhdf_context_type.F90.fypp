@@ -226,16 +226,19 @@ contains
     use vtkhdf_h5_c_binding
     class(vtkhdf_context), intent(in) :: this
     integer(hid_t), intent(out) :: fapl
-  #:if SERIAL
-    ! Return a default file access property list
-    fapl = H5Pcreate(H5P_FILE_ACCESS)
-  #:else
+  #:if not SERIAL
     integer :: stat
-    ! Return a file access property list configured for parallel I/0
+  #:endif
+
     fapl = H5Pcreate(H5P_FILE_ACCESS)
+    INSIST(fapl >= 0, 'H5Pcreate failed for file access properties')
+  #:if not SERIAL
     stat = H5Pset_fapl_mpio(fapl, this%comm)
+    INSIST(stat >= 0, 'H5Pset_fapl_mpio failed to configure parallel file access')
     stat = H5Pset_all_coll_metadata_ops(fapl, is_collective=.true._c_bool)
+    INSIST(stat >= 0, 'H5Pset_all_coll_metadata_ops failed to enable collective metadata operations')
     stat = H5Pset_coll_metadata_write(fapl, is_collective=.true._c_bool)
+    INSIST(stat >= 0, 'H5Pset_coll_metadata_write failed to enable collective metadata writes')
   #:endif
   end subroutine
 

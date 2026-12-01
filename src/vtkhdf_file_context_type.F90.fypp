@@ -41,7 +41,7 @@ contains
     integer, intent(out) :: stat
     character(:), allocatable, intent(out) :: errmsg
 
-    integer(hid_t) :: fapl
+    integer(hid_t) :: fapl, error_stack
     integer :: ierr
 
 #ifdef USE_MPI
@@ -52,14 +52,18 @@ contains
 
     call this%ctx%get_fapl(fapl)
     this%id = H5Fcreate(filename, H5F_ACC_TRUNC, H5P_DEFAULT, fapl)
+    ! HDF5 cleanup calls clear the current error stack.
+    error_stack = H5I_INVALID_HID
+    if (this%id < 0) error_stack = H5Eget_current_stack()
     ierr = H5Pclose(fapl)
     stat = 0
     if (this%ctx%global_any(this%id < 0)) then
       stat = 1
-      errmsg = 'failed to open file'
+      errmsg = 'HDF5 failed to create or truncate file "' // filename // '"'
       if (this%id >= 0) ierr = H5Fclose(this%id)
       this%id = H5I_INVALID_HID
       call this%ctx%free ! frees duplicated comm in MPI build
+      if (error_stack >= 0) ierr = H5Eset_current_stack(error_stack) ! also closes the saved stack
     end if
 
   end subroutine open
