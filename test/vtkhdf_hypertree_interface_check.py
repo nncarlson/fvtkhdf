@@ -78,8 +78,8 @@ def check(path, kind, mode, temporal, reset=False):
             assert root.attrs[base.removeprefix('vtk')+'Name'] == name.encode(), path
             ds = root['CellData'][name]
             assert ds.dtype == dtype, (path, name, ds.dtype)
-            assert ds.attrs['Name'] == base.encode()
-            assert set(ds.attrs) == {'Name'}, (path, name, dict(ds.attrs))
+            assert ds.attrs['fvInputName'] == base.encode()
+            assert set(ds.attrs) == {'fvInputName'}, (path, name, dict(ds.attrs))
             phases = [0, 1 if mode == 3 else 0] if temporal else [0]
             updates = [0, 2] if temporal else [0]
             want = np.concatenate([payload(sum(ownership(nproc, phase), []), phase, step, component == 1)

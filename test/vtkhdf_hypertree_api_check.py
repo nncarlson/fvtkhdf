@@ -81,7 +81,7 @@ def check_numeric(mode, suffix, chunk_bytes):
         for name, (kind, components, temporal) in names.items():
             dataset = root[f"CellData/{name}"]
             assert dataset.dtype == KINDS[kind], (path, name, dataset.dtype)
-            assert dataset.attrs["Name"] == name.encode()
+            assert dataset.attrs["fvInputName"] == name.encode()
             assert dataset.shape == ((6 if temporal else 3),) + (() if components == 1 else (2,))
             if temporal:
                 count = max(1, chunk_bytes // (KINDS[kind].itemsize * components))
@@ -155,7 +155,7 @@ def check_names():
         assert set(root["CellData"]) == set(names)
         for name, (label, base, temporal) in names.items():
             dataset = root[f"CellData/{name}"]
-            assert dataset.attrs["Name"] == label.encode()
+            assert dataset.attrs["fvInputName"] == label.encode()
             expected = np.concatenate((ids + base, ids + base + 100)) if temporal else ids + base
             np.testing.assert_array_equal(dataset, expected)
             if temporal:

@@ -172,8 +172,8 @@ def check_layout(directory, debug_fill):
                 assert np.prod(v.chunks) * width <= max(64, width)
         equal(np, g["CellData/a_b"][:], np.ones((3, 4, 6)))
         equal(np, g["CellData/a_b_1"][:], np.full((3, 4, 6), 2))
-        assert g["CellData/a_b"].attrs["Name"] == b"a/b"
-        assert g["CellData/a_b_1"].attrs["Name"] == b"a.b"
+        assert g["CellData/a_b"].attrs["fvInputName"] == b"a/b"
+        assert g["CellData/a_b_1"].attrs["fvInputName"] == b"a.b"
         check_static_fields(np, g["FieldData"])
     with h5py.File(directory / "image_temporal.vtkhdf") as f:
         g = f["VTKHDF"]
@@ -330,7 +330,7 @@ def check_layout(directory, debug_fill):
             a = g[f"CellData/{name}"]
             assert a.shape == (1, 1, 2)
             equal(np, a[:], np.array(expected).reshape(1, 1, 2))
-            assert a.attrs["Name"] == (
+            assert a.attrs["fvInputName"] == (
                 b"before" if name.startswith("before") else b"after"
             )
             equal(np, g[f"Steps/CellDataOffsets/{name}"][:], [0, 0])
@@ -339,11 +339,11 @@ def check_layout(directory, debug_fill):
             assert a.shape == (1, 2, 3)
             equal(np, a[:], np.full(a.shape, expected))
             equal(np, g[f"Steps/PointDataOffsets/{name}"][:], [0, 0])
-        assert g["PointData/a_b"].attrs["Name"] == b"a/b"
-        assert g["PointData/a_b_1"].attrs["Name"] == b"a.b"
+        assert g["PointData/a_b"].attrs["fvInputName"] == b"a/b"
+        assert g["PointData/a_b_1"].attrs["fvInputName"] == b"a.b"
         for name, expected in [("label", 31), ("label_1", 32)]:
             equal(np, g[f"FieldData/{name}"][:], [[expected]])
-            assert g[f"FieldData/{name}"].attrs["Name"] == b"label"
+            assert g[f"FieldData/{name}"].attrs["fvInputName"] == b"label"
             equal(np, g[f"Steps/FieldDataOffsets/{name}"][:], [0, 0])
             equal(np, g[f"Steps/FieldDataSizes/{name}"][:], [[1, 1], [1, 1]])
     with h5py.File(directory / "image_static_names.vtkhdf") as f:
@@ -352,7 +352,7 @@ def check_layout(directory, debug_fill):
         for group in ["CellData", "PointData", "FieldData"]:
             assert set(g[group]) == {"label", "label_1"}
             for name in ["label", "label_1"]:
-                assert g[f"{group}/{name}"].attrs["Name"] == b"label"
+                assert g[f"{group}/{name}"].attrs["fvInputName"] == b"label"
         for path, shape, value in [
             ("CellData/label", (1, 2), 41),
             ("CellData/label_1", (1, 2), 42),
@@ -377,7 +377,7 @@ def check_layout(directory, debug_fill):
                     assert set(g[group]) == expected_names
                     for j, (name, external) in enumerate(naming_cases(group), start=1):
                         a = g[f"{group}/{name}"]
-                        assert a.attrs["Name"] == external.encode()
+                        assert a.attrs["fvInputName"] == external.encode()
                         equal(np, a[:].ravel()[0], 100 + j)
                         if mode == "temporal":
                             path = f"Steps/{group}Offsets/{name}"

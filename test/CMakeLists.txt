@@ -351,7 +351,7 @@ set_tests_properties(vtkhdf_mb_assembly_block_b_link PROPERTIES
 )
 
 vtkhdf_add_h5dump_test(vtkhdf_mb_group_0_name
-  -a /VTKHDF/Group_0/Name
+  -a /VTKHDF/Group_0/fvInputName
   ${CMAKE_CURRENT_BINARY_DIR}/mb_test.vtkhdf
 )
 set_tests_properties(vtkhdf_mb_group_0_name PROPERTIES
@@ -360,7 +360,7 @@ set_tests_properties(vtkhdf_mb_group_0_name PROPERTIES
 )
 
 vtkhdf_add_h5dump_test(vtkhdf_mb_group_1_name
-  -a /VTKHDF/Group_1/Name
+  -a /VTKHDF/Group_1/fvInputName
   ${CMAKE_CURRENT_BINARY_DIR}/mb_test.vtkhdf
 )
 set_tests_properties(vtkhdf_mb_group_1_name PROPERTIES

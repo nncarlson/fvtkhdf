@@ -32,7 +32,7 @@ if mode == "layout":
                 block = root[f"Group_{i}"]
                 assert block.attrs["Type"] == kind.encode()
                 assert int(np.asarray(block.attrs["Index"]).flat[0]) == i
-                assert block.attrs["Name"] == b"Repeated Block"
+                assert block.attrs["fvInputName"] == b"Repeated Block"
                 link = assembly.get(name, getlink=True)
                 assert isinstance(link, h5py.SoftLink)
                 assert link.path == f"/VTKHDF/Group_{i}"

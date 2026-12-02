@@ -337,7 +337,7 @@ contains
     character(*), intent(in) :: name
     INSIST(this%root_id >= 0, 'Setting a name requires an open hypertree writer')
     call h5_write_attr(this%ctx, this%root_id, 'Index', index)
-    call h5_write_attr(this%ctx, this%root_id, 'Name', name)
+    call h5_write_attr(this%ctx, this%root_id, h5_input_name_attr, name)
   end subroutine
 
 !!!! MESH GEOMETRY AND TOPOLOGY !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!

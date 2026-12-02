@@ -61,7 +61,7 @@ for grid, modes in ((1, range(4)), (2, range(2)), (3, range(3)), (4, range(3))):
                     np.testing.assert_array_equal(a, stored)
                     assert (a.dtype.kind, a.dtype.itemsize) == dtype
                     original = "before_real64_scalar" if name.endswith("_2") else name
-                    assert a.attrs["Name"] == original.encode()
+                    assert a.attrs["fvInputName"] == original.encode()
                     if temporal:
                         np.testing.assert_array_equal(g[f"Steps/FieldDataOffsets/{name}"], np.zeros(4))
                         np.testing.assert_array_equal(g[f"Steps/FieldDataSizes/{name}"], np.tile([nc, nt], (4, 1)))

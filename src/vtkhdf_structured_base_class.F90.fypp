@@ -279,7 +279,7 @@ contains
     character(*), intent(in) :: name
     INSIST(this%root_id >= 0, 'Setting a name requires an open structured writer')
     call h5_write_attr(this%ctx, this%root_id, 'Index', index)
-    call h5_write_attr(this%ctx, this%root_id, 'Name', name)
+    call h5_write_attr(this%ctx, this%root_id, h5_input_name_attr, name)
   end subroutine
 
   subroutine define_logical_grid(this, point_bounds, geometry_pending)

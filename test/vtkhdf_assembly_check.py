@@ -52,8 +52,8 @@ for case, tree in trees.items():
             fluid, solid = root["Group_0"], root["Group_1"]
             assert fluid.attrs["Type"] == b"UnstructuredGrid"
             assert solid.attrs["Type"] == b"ImageData"
-            assert fluid.attrs["Name"] == b"Fluid.Name"
-            assert solid.attrs["Name"] == b"Fluid Name"
+            assert fluid.attrs["fvInputName"] == b"Fluid.Name"
+            assert solid.attrs["fvInputName"] == b"Fluid Name"
             # Part sizes, mesh arrays, and values identify every MPI contribution.
             parts = fluid["NumberOfCells"][...].ravel()
             nproc = len(parts)  # fixed-mesh topology is stored once and reused

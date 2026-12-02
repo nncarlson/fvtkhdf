@@ -102,7 +102,7 @@ for mode, composite in [(0, False), (1, False), (2, False), (2, True)]:
                         array = g[f"{group}/{name}"]
                         np.testing.assert_array_equal(array, expected)
                         assert array.dtype == expected.dtype
-                        assert array.attrs["Name"] == original.encode()
+                        assert array.attrs["fvInputName"] == original.encode()
                         if attribute:
                             assert array.attrs["Attribute"] == attribute.encode()
                         else:

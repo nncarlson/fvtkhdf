@@ -35,6 +35,8 @@ shapes and the VTKHDF specification for the full set of
 These designations are supported by VTK 9.7.0 and later and ParaView 6.2.0
 and later; earlier versions ignore them.
 
+.. _names-and-handles:
+
 Names and Handles
 -----------------
 
@@ -47,8 +49,9 @@ Names are trimmed; blank names are replaced by a default. The characters
 ``/``, ``.``, and space are replaced by underscores. Duplicate names, including
 names that become identical after these substitutions, are made unique by
 appending a suffix such as ``_1``. The resulting name is what VTK and ParaView
-see. The original name is written as the ``Name`` attribute on the HDF5
-dataset or block group for user reference.
+see. For reference, fVTKHDF records the trimmed input name, or the default
+for a blank name, in the ``fvInputName`` attribute on the HDF5 dataset or
+block group.
 
 Each write by name or temporal registration creates a new dataset.
 Repeating a name does not select an existing dataset. Where subsequent writes

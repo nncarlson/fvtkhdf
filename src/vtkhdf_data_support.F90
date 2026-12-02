@@ -57,7 +57,7 @@ contains
   !! Trim NAME and use DEFAULT_NAME if blank. Replace '/', '.', and spaces with
   !! underscores, then append '_1', '_2', etc. as needed to avoid existing names.
   !! ITEMS is not modified; the caller reserves the name by appending a record
-  !! and preserves the external label in the dataset or block's Name attribute.
+  !! and preserves the external label in the dataset or block's fvInputName attribute.
   !! An unallocated actual array for ITEMS is treated as an absent argument.
 
   subroutine resolve_record_name(name, default_name, external_name, internal_name, items)

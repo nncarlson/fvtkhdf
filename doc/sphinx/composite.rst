@@ -150,9 +150,9 @@ Block Creation and Ownership
 
    Create a block and return a pointer to it in ``dataset``.
 
-   * ``name``: block name. Names are normalized and disambiguated within the
-     file according to :doc:`common`; the original name is preserved in the
-     block group's ``Name`` attribute.
+   * ``name``: input block name.
+     The writer may adjust the name in the file to follow naming conventions
+     and avoid collisions (see :ref:`names-and-handles`).
    * ``dataset``: pointer of one of the five concrete block types above.
      The file allocates and initializes its target; the caller does not
      allocate it.
@@ -327,7 +327,8 @@ the ``vtkPartitionedDataSetCollection`` object created by the reader.
    ``parent`` is the index of a previously added ordinary node; omitted or zero
    means the root. Node indices are local to the owning file.
 
-   ``name`` follows the normalization and disambiguation rules in :doc:`common`.
+   The writer may adjust the name in the file to follow naming conventions
+   and avoid collisions (see :ref:`names-and-handles`).
    A blank name defaults to ``Unnamed_Node``. Names are resolved when the
    assembly is committed; disambiguation does not change node indices.
 

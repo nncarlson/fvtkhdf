@@ -170,7 +170,7 @@ def layout(case):
             assert g.attrs["Type"] == VTK_TYPES[kind][3:].encode()
             if case["composite"]:
                 assert g.attrs["Index"] == b - 1
-                assert g.attrs["Name"] == f"block_{b}".encode()
+                assert g.attrs["fvInputName"] == f"block_{b}".encode()
                 link = root["Assembly"].get(f"block_{b}", getlink=True)
                 assert isinstance(link, h5py.SoftLink) and link.path == f"/VTKHDF/Group_{b - 1}"
             assert ("Steps" in g) == bool(mode)
