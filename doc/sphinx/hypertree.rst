@@ -204,8 +204,7 @@ Cell Data
 ---------
 The ``write_cell_data`` method supports two interfaces: writes by name create
 static cell datasets, and writes by handle supply temporal data. In both
-cases, write the mesh before writing the data. See :doc:`common` for naming
-and handle conventions.
+cases, write the mesh before writing the data.
 
 .. code-block:: fortran
 
@@ -217,9 +216,11 @@ and handle conventions.
 
    call file%write_cell_data(name, array [, attribute])
 
-   Write the data ``array`` to a new static cell dataset ``name``. This is
-   supported in all modes except ``VTKHDF_DYNAMIC_MESH``. Scalar data uses a
-   rank-1 ``array``; multicomponent data uses a rank-2 ``array`` whose first
+   Write the data ``array`` to a new static cell dataset.
+   The writer may adjust the name in the file to follow naming conventions
+   and avoid collisions (see :ref:`names-and-handles`).
+   This is supported in all modes except ``VTKHDF_DYNAMIC_MESH``. Scalar data
+   uses a rank-1 ``array``; multicomponent data uses a rank-2 ``array`` whose first
    dimension indexes components. The last dimension indexes the rank's cells
    in the order described above. Supported types are ``real32``, ``real64``,
    ``int8``, ``int32`` and ``int64``.
@@ -228,9 +229,12 @@ and handle conventions.
 
    cell_var = file%register_temporal_cell_data(name, mold [, attribute])
 
-   Register ``name`` as a time-dependent cell dataset, before the first call
-   to ``start_time_step``. Pass a scalar ``mold`` for scalar data, or a
-   rank-1 ``mold`` whose size equals the number of components.
+   Register a time-dependent cell dataset before the first call to
+   ``start_time_step``.
+   The writer may adjust the name in the file to follow naming conventions
+   and avoid collisions (see :ref:`names-and-handles`).
+   Pass a scalar ``mold`` for scalar data, or a rank-1 ``mold`` whose size equals
+   the number of components.
 
 .. method-doc::
 
@@ -247,12 +251,6 @@ and handle conventions.
 
    ``int8`` data is written using VTK/ParaView-compatible 8-bit
    unsigned storage. Use only nonnegative values.
-
-.. note::
-
-   The VTK reader labels HyperTreeGrid cell arrays by their HDF5 dataset
-   names. A ``name`` containing ``/``, ``.``, or a space therefore appears
-   with those characters replaced by underscores; see :doc:`common`.
 
 Material Interface
 ------------------

@@ -123,7 +123,9 @@ Static Point and Cell Data
 
    Create a static dataset and write one rectangular region per calling rank.
 
-   * ``name``: character name; see :doc:`common` for naming rules.
+   * ``name``: input name.
+     The writer may adjust the name in the file to follow naming conventions
+     and avoid collisions (see :ref:`names-and-handles`).
    * ``array``: rank-3 scalar or rank-4 multicomponent data, as above.
    * ``array_origin(3)``: global logical indices of the first spatial
      element of ``array``, independently of its Fortran lower bounds.
@@ -254,7 +256,9 @@ Temporal Point and Cell Data
 
    Register a time-dependent dataset and return its opaque handle.
 
-   * ``name``: character name; see :doc:`common`.
+   * ``name``: input name.
+     The writer may adjust the name in the file to follow naming conventions
+     and avoid collisions (see :ref:`names-and-handles`).
    * ``mold``: scalar for scalar data, or rank-1 array whose size is the
      number of components for multicomponent data. Its type, kind, and
      scalar/component interpretation determine those of later writes;

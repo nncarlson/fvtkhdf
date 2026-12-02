@@ -38,7 +38,7 @@ def check_interface_layout(block, values, offset=0):
     for name, expected in zip(interface_names, interface_values(values)):
         assert block.attrs[name[3:]+"Name"] == name.encode()
         dataset = block[f"CellData/{name}"]
-        assert dataset.attrs["Name"] == name.encode()
+        assert dataset.attrs["fvInputName"] == name.encode()
         assert dataset.dtype == np.dtype("f8")
         assert dataset.shape == block["CellData/value"].shape + (3,)
         np.testing.assert_array_equal(dataset[offset:offset+len(values)], expected)
@@ -61,7 +61,7 @@ with h5py.File(path) as file:
     for mode, name in enumerate(names, 1):
         block = root[f"Group_{mode - 1}"]
         assert block.attrs["Type"] == b"HyperTreeGrid"
-        assert block.attrs["Name"] == name.encode()
+        assert block.attrs["fvInputName"] == name.encode()
         assert int(np.asarray(block.attrs["Index"]).flat[0]) == mode - 1
         link = root["Assembly"].get(name, getlink=True)
         assert isinstance(link, h5py.SoftLink) and link.path == f"/VTKHDF/Group_{mode - 1}"
@@ -105,7 +105,7 @@ with h5py.File(static_path) as file:
     assert list(root["Assembly"]) == ["static"]
     block = root["Group_0"]
     assert block.attrs["Type"] == b"HyperTreeGrid"
-    assert block.attrs["Name"] == b"static"
+    assert block.attrs["fvInputName"] == b"static"
     assert "Steps" not in block
     assert len(block["NumberOfTrees"]) == nproc
     ids = [g for part in tree_ids(nproc, 0) for g in part]

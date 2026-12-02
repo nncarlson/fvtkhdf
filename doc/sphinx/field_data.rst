@@ -67,7 +67,9 @@ Static Field Data
 
    Write a complete static field dataset.
 
-   * ``name``: character name, handled according to :doc:`common`.
+   * ``name``: input name.
+     The writer may adjust the name in the file to follow naming conventions
+     and avoid collisions (see :ref:`names-and-handles`).
    * ``data``: complete scalar or array value, interpreted as described above.
    * ``as_vector``: optional logical controlling rank-1 interpretation.
 
@@ -93,7 +95,9 @@ Temporal Field Data
 
    Register a time-dependent field dataset and return an opaque handle.
 
-   * ``name``: character name, handled according to :doc:`common`.
+   * ``name``: input name.
+     The writer may adjust the name in the file to follow naming conventions
+     and avoid collisions (see :ref:`names-and-handles`).
    * ``mold``: scalar determining the numeric type and kind. Its value is
      ignored. It does not constrain the rank, shape, or component count of
      later writes.

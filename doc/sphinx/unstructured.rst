@@ -166,7 +166,7 @@ Point and Cell Data
 The ``write_cell_data`` and ``write_point_data`` methods support two
 interfaces: writes by name create static point or cell datasets, and writes
 by handle supply temporal data. In both cases, write the associated mesh
-before writing the data. See :doc:`common` for naming and handle conventions.
+before writing the data.
 
 .. code-block:: fortran
 
@@ -185,7 +185,9 @@ These writes by name are supported in ``VTKHDF_STATIC``,
    call file%write_cell_data(name, array [, attribute])
    call file%write_point_data(name, array [, attribute])
 
-   Write the data ``array`` to a new cell or point dataset ``name``.
+   Write the data ``array`` to a new cell or point dataset.
+   The writer may adjust the name in the file to follow naming conventions
+   and avoid collisions (see :ref:`names-and-handles`).
    Scalar data uses a rank-1 ``array``; multicomponent data uses a rank-2
    ``array`` whose first dimension indexes components. The last dimension
    indexes mesh entities and must have extent ``ncells`` (cell data) or
@@ -226,8 +228,10 @@ Register temporal point and cell datasets before the first call to
    cell_var = file%register_temporal_cell_data(name, mold [, attribute])
    point_var = file%register_temporal_point_data(name, mold [, attribute])
 
-   Register ``name`` as a time-dependent cell or point dataset. The type
-   and kind of ``mold`` determine the dataset type. For scalar data,
+   Register a time-dependent cell or point dataset.
+   The writer may adjust the name in the file to follow naming conventions
+   and avoid collisions (see :ref:`names-and-handles`).
+   The type and kind of ``mold`` determine the dataset type. For scalar data,
    pass a scalar ``mold``; for multicomponent data, pass a rank-1 ``mold``
    whose size equals the number of components. The value of ``mold`` is
    never referenced. Supported types are ``real32``, ``real64``, ``int8``,

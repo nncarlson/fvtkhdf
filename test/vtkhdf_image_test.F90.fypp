@@ -288,7 +288,7 @@ contains
     call file%close()
   end subroutine
 
-  ! The same labels must produce the same dataset names and Name attributes
+  ! The same labels must produce the same dataset names and fvInputName attributes
   ! in UnstructuredGrid and ImageData, including collisions between static/temporal fields.
   subroutine naming_parity()
     character(12), parameter :: labels(12) = [character(12) :: &

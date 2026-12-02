@@ -278,7 +278,7 @@ def check_layout(name, fx):
         for key in fx["static"]:
             dataset = root[f"CellData/{key.replace(' ', '_')}"]
             require(dataset.dtype == np.dtype(DTYPES[key]), f"{name}: CellData/{key} type")
-            require(dataset.attrs["Name"] == key.encode(), f"{name}: CellData/{key} Name")
+            require(dataset.attrs["fvInputName"] == key.encode(), f"{name}: CellData/{key} fvInputName")
         value = root["CellData/value"]
         require(value.attrs.get("Attribute") == (None if name in ("hypertree_moving", "hypertree_dynamic") else b"Scalars"),
                 f"{name}: value Attribute")
