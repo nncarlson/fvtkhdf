@@ -133,6 +133,7 @@ vtkhdf_add_test_target(vtkhdf_unstructured_fixed_file_test vtkhdf_unstructured_f
 vtkhdf_add_test_target(vtkhdf_unstructured_fail_late_register_test vtkhdf_unstructured_fail_late_register_test.F90)
 vtkhdf_add_test_target(vtkhdf_unstructured_fail_wrong_cell_count_test vtkhdf_unstructured_fail_wrong_cell_count_test.F90)
 vtkhdf_add_test_target(vtkhdf_unstructured_fail_data_before_mesh_test vtkhdf_unstructured_fail_data_before_mesh_test.F90)
+vtkhdf_add_test_target(vtkhdf_unstructured_fail_polyhedron_test vtkhdf_unstructured_fail_polyhedron_test.F90)
 vtkhdf_add_test_target(vtkhdf_mb_fail_wrong_block_handle_test vtkhdf_mb_fail_wrong_block_handle_test.F90)
 vtkhdf_add_test_target(vtkhdf_mb_fail_late_block_test vtkhdf_mb_fail_late_block_test.F90)
 vtkhdf_add_test_target(vtkhdf_moving_unstructured_test vtkhdf_moving_unstructured_test.F90)
@@ -213,6 +214,24 @@ set_tests_properties(
   PROPERTIES
   WILL_FAIL TRUE
 )
+
+set(polyhedron_fail_command $<TARGET_FILE:vtkhdf_unstructured_fail_polyhedron_test>)
+set(polyhedron_fail_processors 1)
+if(ENABLE_MPI)
+  list(PREPEND polyhedron_fail_command ${MPIEXEC} ${MPIEXEC_NUMPROC_FLAG} 4)
+  list(APPEND polyhedron_fail_command ${MPIEXEC_POSTFLAGS})
+  set(polyhedron_fail_processors 4)
+endif()
+foreach(entry mesh topology)
+  set(test_name vtkhdf_unstructured_fail_polyhedron_${entry})
+  add_test(NAME ${test_name}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/vtkhdf_expect_assertion.py
+            --source ${PROJECT_SOURCE_DIR}/src/vtkhdf_unstructured_writer_type.F90.fypp
+            --message "Polyhedron cells (VTK_POLYHEDRON) are currently unsupported"
+            -- ${polyhedron_fail_command} ${entry})
+  set_tests_properties(${test_name} PROPERTIES
+    PROCESSORS ${polyhedron_fail_processors} WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR} TIMEOUT 30)
+endforeach()
 
 foreach(format unstructured mb)
   foreach(association cell point field)

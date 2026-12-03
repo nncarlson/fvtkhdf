@@ -45,6 +45,8 @@ module vtkhdf_unstructured_writer_type
 
   public :: VTKHDF_STATIC, VTKHDF_FIXED_MESH, VTKHDF_MOVING_MESH, VTKHDF_DYNAMIC_MESH
 
+  integer(int8), parameter :: VTK_POLYHEDRON = 42
+
   ! Adds information for validating data reuse with dynamic meshes.
   type, extends(dataset_record) :: mesh_dataset
     integer(int64) :: last_entity_count = 0
@@ -335,6 +337,7 @@ contains
 
     INSIST(this%root_id >= 0, 'Writing topology requires an open unstructured writer')
     INSIST(.not.this%mesh_locked, 'Write topology before point or cell data')
+    INSIST(all(types /= VTK_POLYHEDRON), 'Polyhedron cells (VTK_POLYHEDRON) are currently unsupported')
 
     call err_ctx%capture
 

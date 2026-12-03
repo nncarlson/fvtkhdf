@@ -25,6 +25,8 @@ File Creation and Management
    use vtkhdf_unstructured_file_type
    type(vtkhdf_unstructured_file) :: file
 
+.. _unstructured-create:
+
 .. method-doc::
 
    call file%create(filename, [comm,] stat, errmsg [, mode] [, data_chunk_bytes])
@@ -41,16 +43,13 @@ File Creation and Management
    * ``mode``: one of ``VTKHDF_STATIC``, ``VTKHDF_FIXED_MESH``,
      ``VTKHDF_MOVING_MESH``, or ``VTKHDF_DYNAMIC_MESH``. The default is
      ``VTKHDF_STATIC``.
-   * ``data_chunk_bytes``: target chunk size in bytes for chunked datasets
-     storing mesh-sized data. The default is ``128*1024`` (128 KiB).
-   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
-     truncate the file, for example because the parent directory is missing or
-     permissions are insufficient.
-   * ``errmsg``: allocated error message including the filename on failure.
-
-   In MPI builds, every rank in the communicator receives the same ``stat``
-   and, on failure, the same ``errmsg``. See :ref:`error-handling` for HDF5
-   diagnostics and fatal errors.
+   * ``data_chunk_bytes`` is an optional positive ``int64`` target chunk size
+     in bytes for chunked HDF5 datasets storing mesh-sized data. The default is
+     ``128*1024`` (128 KiB).
+   * ``stat`` is ``0`` on success and ``1`` if HDF5 cannot create or truncate
+     the file.
+   * ``errmsg`` is allocated on failure. See :ref:`error-handling` for
+     recovery and diagnostics.
 
 .. method-doc::
 
@@ -75,17 +74,17 @@ The writer supports all four modes:
 * ``VTKHDF_FIXED_MESH``: fixed mesh and static or temporal point, cell, and
   field data.
 * ``VTKHDF_MOVING_MESH``: fixed mesh topology with temporal geometry;
-  point/cell datasets may be static or temporal.
+  point and cell data may be static or temporal.
 * ``VTKHDF_DYNAMIC_MESH``: temporal mesh topology and geometry;
-  point/cell datasets must be temporal.
+  point and cell data must be temporal.
 
 Field data may be static or temporal in all temporal modes.
 
 The mode constants are exported by ``vtkhdf_unstructured_file_type`` and
 ``vtkhdf_file_modes``.
 
-Temporal datasets are registered before time stepping; writes through their
-handles supply values for the current step. Static data remains independent
+Register temporal data before time stepping. Write values for the current
+step through the handles returned by registration. Static data is independent
 of time stepping.
 
 Mesh Data
@@ -138,17 +137,38 @@ The array arguments are the same in all cases:
 
 * ``types``: an ``int8`` array of length ``ncells`` containing VTK cell type
   codes. Named constants such as ``VTK_TETRA`` and ``VTK_HEXAHEDRON`` are
-  provided by ``vtkhdf_vtk_cell_types``.
+  provided by ``vtkhdf_vtk_cell_types`` (see :doc:`vtk_cell_types`).
+  Polyhedron cells (``VTK_POLYHEDRON``) are currently unsupported.
+
+.. _unstructured-empty-contributions:
+
+A rank with no local cells still participates in collective mesh writes. It
+passes ``points`` of shape ``(3,0)``, empty ``cnode`` and ``types`` arrays,
+and ``xcnode=[1]`` with the same integer kind as ``cnode``. For collective
+point and cell data writes, it passes arrays with zero tuples and the same
+component count as on other ranks. At least one rank must supply cells.
+
+.. _unstructured-mesh-updates:
 
 Temporal Mesh Data
 ~~~~~~~~~~~~~~~~~~
-The mesh must be written before any associated point or cell data is written.
-In ``VTKHDF_STATIC`` and ``VTKHDF_FIXED_MESH`` modes, this means one initial call to
-``write_mesh``. In ``VTKHDF_MOVING_MESH`` and ``VTKHDF_DYNAMIC_MESH`` modes the mesh
-may be written, or not, every time step. This is subject to the following rules:
+Write the mesh before writing any associated point or cell data.
 
-* The mesh must be written once before writing temporal point/cell
-  datasets for the first step.
+* In ``VTKHDF_STATIC`` and ``VTKHDF_FIXED_MESH`` modes, write geometry and
+  topology once. Use ``write_mesh`` or call ``write_mesh_geometry`` and
+  ``write_mesh_topology`` separately, in either order.
+* In ``VTKHDF_MOVING_MESH`` mode, write topology once. Use ``write_mesh``
+  to write the fixed topology and initial geometry together, or supply them
+  separately. When updating geometry, keep the point count unchanged on
+  every rank.
+* In ``VTKHDF_DYNAMIC_MESH`` mode, use ``write_mesh`` to write or replace
+  geometry and topology together. Separate calls can be made in either order.
+  If any rank's point count changes, rewrite topology in the same step. When
+  rewriting topology, you can reuse the existing geometry if every connectivity
+  index still refers to a local point and each rank has both points and cells
+  or neither. Otherwise, rewrite geometry in the same step.
+
+In temporal modes:
 
 * Any mesh component (topology or geometry) written before the first call
   to ``start_time_step`` is regarded as being written for the first time
@@ -166,10 +186,9 @@ may be written, or not, every time step. This is subject to the following rules:
 
 Point and Cell Data
 -------------------
-The ``write_cell_data`` and ``write_point_data`` methods support two
-interfaces: writes by name create static point or cell datasets, and writes
-by handle supply temporal data. In both cases, write the associated mesh
-before writing the data.
+The ``write_cell_data`` and ``write_point_data`` methods accept a name for
+static data or a handle for temporal data. Write the associated mesh before
+writing either kind of data.
 
 .. code-block:: fortran
 
@@ -188,7 +207,7 @@ These writes by name are supported in ``VTKHDF_STATIC``,
    call file%write_cell_data(name, array [, attribute])
    call file%write_point_data(name, array [, attribute])
 
-   Write the data ``array`` to a new cell or point dataset.
+   Write the supplied ``array`` as new cell or point data under the given name.
    The writer may adjust the name in the file to follow naming conventions
    and avoid collisions (see :ref:`names-and-handles`).
    Scalar data uses a rank-1 ``array``; multicomponent data uses a rank-2
@@ -223,7 +242,7 @@ prevent a subsequent geometry update during the same step.
 
 Temporal Data
 ~~~~~~~~~~~~~
-Register temporal point and cell datasets before the first call to
+Register temporal point and cell data before the first call to
 ``start_time_step``. Write their values during an open time step.
 
 .. method-doc::
@@ -231,11 +250,11 @@ Register temporal point and cell datasets before the first call to
    cell_var = file%register_temporal_cell_data(name, mold [, attribute])
    point_var = file%register_temporal_point_data(name, mold [, attribute])
 
-   Register a time-dependent cell or point dataset.
+   Register temporal cell or point data under the given name and return a handle.
    The writer may adjust the name in the file to follow naming conventions
    and avoid collisions (see :ref:`names-and-handles`).
-   The type and kind of ``mold`` determine the dataset type. For scalar data,
-   pass a scalar ``mold``; for multicomponent data, pass a rank-1 ``mold``
+   The type and kind of ``mold`` determine the stored numeric type. For scalar
+   data, pass a scalar ``mold``. For multicomponent data, pass a rank-1 ``mold``
    whose size equals the number of components. The value of ``mold`` is
    never referenced. Supported types are ``real32``, ``real64``, ``int8``,
    ``int32`` and ``int64``.
@@ -252,6 +271,8 @@ Register temporal point and cell datasets before the first call to
       unsigned storage. Use only nonnegative values. Negative ``int8``
       values are not a supported portable interface.
 
+.. _unstructured-time-stepping:
+
 .. method-doc::
 
    call file%start_time_step(time)
@@ -259,25 +280,25 @@ Register temporal point and cell datasets before the first call to
    Start a new time step with the scalar ``real32`` or ``real64`` time value
    ``time``. In MPI builds, only rank zero's value is used; the call is collective.
 
-   After ``start_time_step`` is called for the first time step, every
-   temporal point or cell dataset must be written once for that step.
+   Write each registered point-data or cell-data array once during the first
+   time step.
 
 .. method-doc::
 
    call file%write_cell_data(cell_var, array)
    call file%write_point_data(point_var, array)
 
-   Write ``array`` to the temporal dataset identified by the handle,
-   associating it with the current time step. Its type, kind, scalar or
-   multicomponent interpretation, and component count must match the
-   registered ``mold``. Its last dimension must have extent ``ncells``
+   Write ``array`` for the current time step using the handle returned at
+   registration. Match the type, kind, scalar or multicomponent interpretation,
+   and component count of the registered ``mold``. The last dimension of
+   ``array`` must have extent ``ncells``
    (cell data) or ``npoints`` (point data) for the current mesh.
 
-   After the first time step, a temporal dataset need not be written
-   at every time step. If omitted, its most recently written value is
-   used, provided it is compatible with the current mesh; otherwise
-   the dataset must be rewritten. Writing the same temporal dataset
-   more than once within a single time step is an error.
+   After the first time step, you can omit a write to reuse the most recently
+   written values if the relevant point or cell count is unchanged on every
+   rank since the last write. Ensure the reused tuples still match the current
+   local points or cells in order. Write each registered point-data or cell-data
+   array at most once per step.
 
 .. method-doc::
 
@@ -299,8 +320,8 @@ file creation and before closing the file, independently of mesh writes.
 
 .. rubric:: ``VTKHDF_STATIC``
 
-* Write the mesh once with ``write_mesh``.
-* Then write static point and cell datasets by name:
+* Write the mesh once using the :ref:`mesh-writing options <unstructured-mesh-updates>`.
+* Then write static point and cell data by name:
 
   - ``call file%write_point_data(name, array [, attribute])``
   - ``call file%write_cell_data(name, array [, attribute])``
@@ -309,13 +330,13 @@ Time stepping and temporal registration are not allowed.
 
 .. rubric:: ``VTKHDF_FIXED_MESH``
 
-* Write the mesh once with ``write_mesh``.
+* Write the mesh once using the :ref:`mesh-writing options <unstructured-mesh-updates>`.
 * Write static cell and point data (may be done at any time after the mesh)
 
   - ``call file%write_cell_data(name, array [, attribute])``
   - ``call file%write_point_data(name, array [, attribute])``
 
-* Register temporal datasets before the first time step:
+* Register temporal data before the first time step:
 
   - ``cell_var = file%register_temporal_cell_data(name, mold [, attribute])``
   - ``point_var = file%register_temporal_point_data(name, mold [, attribute])``
@@ -324,7 +345,7 @@ Time stepping and temporal registration are not allowed.
 * Then, for each step:
 
   * ``call file%start_time_step(time)``
-  * Write temporal datasets (or not, if reuse is possible):
+  * Write temporal data as needed:
 
     - ``call file%write_cell_data(cell_var, array)``
     - ``call file%write_point_data(point_var, array)``
@@ -334,9 +355,10 @@ Time stepping and temporal registration are not allowed.
 
 .. rubric:: ``VTKHDF_MOVING_MESH``
 
-* Write topology once with ``write_mesh_topology``.
+* Write topology once, either with ``write_mesh_topology`` or with the initial
+  geometry using ``write_mesh``.
 
-* Register temporal datasets before the first time step:
+* Register temporal data before the first time step:
 
   - ``cell_var = file%register_temporal_cell_data(name, mold [, attribute])``
   - ``point_var = file%register_temporal_point_data(name, mold [, attribute])``
@@ -345,8 +367,10 @@ Time stepping and temporal registration are not allowed.
 * Then, for each step:
 
   * ``call file%start_time_step(time)``
-  * ``call file%write_mesh_geometry(points)`` first step, or when geometry changes
-  * Write temporal datasets (or not, if reuse is possible):
+  * Call ``write_mesh_geometry`` to supply the initial geometry if needed or
+    to update it in a later step.
+    Follow the :ref:`mesh-update rules <unstructured-mesh-updates>`.
+  * Write temporal data as needed:
 
     - ``call file%write_cell_data(cell_var, array)``
     - ``call file%write_point_data(point_var, array)``
@@ -354,17 +378,15 @@ Time stepping and temporal registration are not allowed.
 
   * ``call file%finalize_time_step``
 
-The number of points in each MPI partition must be constant across time steps.
-
-Static point and cell datasets may be written by name at any time after
+Static point and cell data may be written by name at any time after
 defining the mesh and before closing the file. They are independent of time
 stepping and retain their values as the mesh moves.
 
 .. rubric:: ``VTKHDF_DYNAMIC_MESH``
 
-* Write initial mesh with ``write_mesh``, or wait until the first step.
+* Write the initial mesh before or during the first step.
 
-* Register temporal datasets before the first time step:
+* Register temporal data before the first time step:
 
   - ``cell_var = file%register_temporal_cell_data(name, mold [, attribute])``
   - ``point_var = file%register_temporal_point_data(name, mold [, attribute])``
@@ -374,13 +396,10 @@ stepping and retain their values as the mesh moves.
 
   * ``call file%start_time_step(time)``
 
-  * Write mesh for first step if not already written, or when mesh changes:
+  * Supply the initial mesh if needed, or update the mesh according to the
+    :ref:`mesh-update rules <unstructured-mesh-updates>`.
 
-    - ``call file%write_mesh_topology(cnode, xcnode, types)`` to replace topology only;
-    - ``call file%write_mesh_geometry(points)`` to replace geometry only;
-    - ``call file%write_mesh(points, cnode, xcnode, types)`` to replace both.
-
-  * Write temporal datasets (or not, if reuse is possible):
+  * Write temporal data as needed:
 
     - ``call file%write_cell_data(cell_var, array)``
     - ``call file%write_point_data(point_var, array)``
@@ -388,10 +407,8 @@ stepping and retain their values as the mesh moves.
 
   * ``call file%finalize_time_step``
 
-Static point and cell datasets are not allowed in this mode.
-
-This is the most general mode. Point counts, cell counts, connectivity, and
-geometry may all vary from one step to the next.
+Point and cell data must be temporal in this mode. Point counts, cell counts,
+connectivity, and geometry may all vary from one step to the next.
 
 .. toctree::
    :hidden:

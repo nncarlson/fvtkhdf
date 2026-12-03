@@ -20,7 +20,8 @@ octrees. Every cell of every tree, refined or leaf, carries cell data.
 
    HyperTreeGrid supports cell data and field data. It does not support point data.
 
-Reading these files requires ParaView 6.2 or later (VTK 9.7 or later).
+Use ParaView 6.2 or later (VTK 9.7 or later) for general HyperTreeGrid
+readback. See :ref:`hypertree-reader-limitations` for details.
 
 Optional VTK attribute roles, specified with the ``attribute`` argument, are
 described in :doc:`common`.
@@ -43,17 +44,13 @@ File Creation and Management
    call file%create(filename, [comm,] stat, errmsg [, mode] [, data_chunk_bytes])
 
    Create a VTKHDF HyperTreeGrid file, truncating it if it already exists.
-   The input arguments are those of the :doc:`UnstructuredGrid <unstructured>`
-   ``create`` method.
+   See :ref:`UnstructuredGrid create <unstructured-create>` for the input
+   arguments.
 
-   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
-     truncate the file, for example because the parent directory is missing or
-     permissions are insufficient.
-   * ``errmsg``: allocated error message including the filename on failure.
-
-   In MPI builds, every rank in the communicator receives the same ``stat``
-   and, on failure, the same ``errmsg``. See :ref:`error-handling` for HDF5
-   diagnostics and fatal errors.
+   * ``stat`` is ``0`` on success and ``1`` if HDF5 cannot create or truncate
+     the file.
+   * ``errmsg`` is allocated on failure. See :ref:`error-handling` for
+     recovery and diagnostics.
 
 .. method-doc::
 
@@ -79,8 +76,8 @@ The writer supports all four modes:
   data.
 * ``VTKHDF_MOVING_MESH``: fixed trees with temporal root grid coordinates;
   cell data may be static or temporal.
-* ``VTKHDF_DYNAMIC_MESH``: temporal trees and root grid coordinates; cell
-  datasets must be temporal. This is the mode for adaptive refinement.
+* ``VTKHDF_DYNAMIC_MESH``: temporal trees and root grid coordinates. Cell
+  data must be temporal. This is the mode for adaptive refinement.
 
 Field data may be static or temporal in all temporal modes. The dimensions
 of the root grid, the branch factor, and the root indexing are fixed for the
@@ -128,15 +125,17 @@ its topology, the trees.
 
    call file%write_mesh_topology(tree_ids, xtree, refined [, mask])
 
-   Write the trees provided by the calling MPI rank. Each tree of the grid
-   is supplied, complete, by exactly one rank; a rank may supply none.
+   Write the trees owned by the calling MPI rank. Supply each tree in full
+   on exactly one rank. A rank may supply no trees. To include an unrefined
+   root cell, list its ID in ``tree_ids`` and supply one ``.false.`` refinement
+   flag. A root ID omitted on every rank contributes no cells to the VTK dataset.
 
    * ``tree_ids``: the root cell of each of the rank's trees, as ``int32`` or
      ``int64``. Root cells are numbered from 1, following Fortran conventions:
      root cell ``(i,j,k)`` of a grid with ``nx`` by ``ny`` by ``nz`` root
      cells has number ``i + (j-1)*nx + (k-1)*nx*ny`` under the default root
      indexing. Conversion to the 0-based VTKHDF representation is handled
-     internally. A root cell without a tree is absent from the dataset.
+     internally.
 
    * ``xtree``: the starting index of each tree's cells in the rank's cell
      list, of the same kind as ``tree_ids``. Tree ``n`` consists of cells
@@ -149,7 +148,10 @@ its topology, the trees.
 
    * ``mask``: an optional default ``logical`` array with one element per
      cell; ``.true.`` hides a leaf from view. A refined cell cannot be masked.
-     All ranks supply ``mask`` or none does.
+     All ranks supply ``mask`` or none does. In dynamic-mesh mode, if you write
+     a replacement topology without ``mask``, all leaves in that topology are
+     unmasked. If you skip the topology write for a step, the writer reuses
+     the previous trees and their mask.
 
    The cells of a tree are listed in *breadth-first* order: the root cell,
    then all cells of the first level of refinement, then all cells of the
@@ -165,6 +167,15 @@ its topology, the trees.
    The same order applies to cell data: the rank's cell data arrays hold one
    value per cell, tree by tree, in the order of ``tree_ids`` and ``refined``.
    The writer checks that ``refined`` describes complete trees.
+
+.. _hypertree-empty-contributions:
+
+A rank with no local trees still participates in collective topology writes.
+It passes empty ``tree_ids`` and ``refined`` arrays, ``xtree=[1]`` with the
+same integer kind as ``tree_ids``, and an empty ``mask`` if the other ranks
+supply one. For collective cell data writes, it passes arrays with zero tuples
+and the same component count as on other ranks. Rank zero supplies the grid
+coordinates even if it owns no trees. At least one rank must supply a tree.
 
 Checking a Topology
 ~~~~~~~~~~~~~~~~~~~
@@ -212,9 +223,8 @@ Trees may be supplied by different ranks at different time steps.
 
 Cell Data
 ---------
-The ``write_cell_data`` method supports two interfaces: writes by name create
-static cell datasets, and writes by handle supply temporal data. In both
-cases, write the mesh before writing the data.
+The ``write_cell_data`` method accepts a name for static data or a handle for
+temporal data. Write the mesh before writing either kind of data.
 
 .. code-block:: fortran
 
@@ -226,7 +236,7 @@ cases, write the mesh before writing the data.
 
    call file%write_cell_data(name, array [, attribute])
 
-   Write the data ``array`` to a new static cell dataset.
+   Write the supplied ``array`` as new static cell data under the given name.
    The writer may adjust the name in the file to follow naming conventions
    and avoid collisions (see :ref:`names-and-handles`).
    This is supported in all modes except ``VTKHDF_DYNAMIC_MESH``. Scalar data
@@ -239,8 +249,8 @@ cases, write the mesh before writing the data.
 
    cell_var = file%register_temporal_cell_data(name, mold [, attribute])
 
-   Register a time-dependent cell dataset before the first call to
-   ``start_time_step``.
+   Register temporal cell data before the first call to ``start_time_step``
+   and return a handle.
    The writer may adjust the name in the file to follow naming conventions
    and avoid collisions (see :ref:`names-and-handles`).
    Pass a scalar ``mold`` for scalar data, or a rank-1 ``mold`` whose size equals
@@ -252,10 +262,11 @@ cases, write the mesh before writing the data.
    call file%write_cell_data(cell_var, array)
    call file%finalize_time_step()
 
-   These behave as for :doc:`UnstructuredGrid <unstructured>`. A temporal dataset that
-   is not written during a step reuses its most recently written values,
-   which requires that the rank's number of cells is unchanged; after a
-   change of topology the dataset must normally be rewritten.
+   These calls follow the :ref:`UnstructuredGrid time-stepping interface
+   <unstructured-time-stepping>`. Omitting a write reuses the most recent values
+   for that handle if the local cell count is unchanged on every rank. After a
+   topology change, rewrite the cell data if the previous values no longer
+   match the current cells in order.
 
 .. warning::
 
@@ -286,8 +297,8 @@ a static write or a temporal registration. No public handle is returned.
    or between steps as for ordinary static cell data. It applies to all
    steps, including earlier ones. A second static definition is an error.
 
-   After registration, this writes both arrays to the registered temporal
-   datasets. Their kind must match the mold used at registration. A complete
+   After registration, this writes the temporal interface data for the current
+   step. Both arrays must match the kind of the registration mold. A complete
    current mesh and an open time step are required. Both arrays must be
    written in the first step and at most once per step. Later omission reuses both
    arrays together, provided every rank's local cell count remains
@@ -333,8 +344,9 @@ supported values, array interpretation, and MPI requirements.
 
 Parallel Storage
 ----------------
-Each MPI rank's trees are stored as a separate partition, and read as one
-HyperTreeGrid of a partitioned dataset, each covering the whole root grid.
+The writer stores each MPI rank's trees as a separate partition. For files with
+multiple partitions, VTK reads each as a HyperTreeGrid in a partitioned VTK
+dataset. Each HyperTreeGrid covers the whole root grid.
 A rank that supplies no trees contributes an empty partition, so the number
 of partitions always equals the number of ranks. No tree may be divided
 between ranks.
@@ -344,16 +356,16 @@ between ranks.
 Reader Limitations
 ------------------
 
-In ParaView 6.2.1 (VTK 9.7.2), enabling the reader cache can make constant
-field arrays disappear when changing time steps in serial (single-partition)
-hypertree files. Reused temporal field values can also be affected. Leave
-``UseCache`` disabled, or register the affected fields as temporal data and
-write their values explicitly at every step, including unchanged values.
+ParaView 6.0 (VTK 9.5) introduced VTKHDF HyperTreeGrid reading. Earlier
+readers with HyperTreeGrid support can read static and fixed-mesh
+single-partition files. They can return incorrect coordinates when the geometry
+changes or fail to read files with multiple partitions.
 
-Hypertree blocks in composite files (MB or PDC) also share the
-:doc:`composite reader limitations <composite>`, including missing block field data and mixed
-static/temporal timelines. Geometry and cell-data checks pass for the tested
-all-static and all-temporal collections.
+In ParaView 6.2.1 (VTK 9.7.2), enabling the reader cache can make constant
+field data arrays disappear when changing time steps in serial (single-partition)
+hypertree files. The cache can also affect reused temporal field data. Leave
+``UseCache`` disabled, or register the affected field data as temporal and
+write its values explicitly at every step, including unchanged values.
 
 Examples
 --------

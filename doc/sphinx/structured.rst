@@ -14,9 +14,9 @@ composite file writer performs creation, time stepping, flushing, and closing.
 File Creation and Management
 ----------------------------
 
-The declaration of ``file`` and its geometry-writing method depend on the
-VTK dataset type: ``vtkhdf_image_file``, ``vtkhdf_rectilinear_file``, or
-``vtkhdf_structured_file``, from the corresponding ``*_file_type`` module.
+Declare ``file`` using the writer type for the VTK dataset you want to create.
+Use ``vtkhdf_image_file``, ``vtkhdf_rectilinear_file``, or
+``vtkhdf_structured_file`` from the corresponding ``*_file_type`` module.
 
 .. method-doc::
 
@@ -29,17 +29,15 @@ VTK dataset type: ``vtkhdf_image_file``, ``vtkhdf_rectilinear_file``, or
    * ``comm``: MPI communicator, omitted in serial builds. With
      ``USE_MPI_F08=ON`` (default), either ``integer`` or ``type(MPI_Comm)`` is
      accepted. With ``USE_MPI_F08=OFF``, only ``integer`` is accepted.
-   * ``stat``: ``0`` on success. fVTKHDF returns ``1`` if HDF5 cannot create or
-     truncate the file, for example because the parent directory is missing or
-     permissions are insufficient.
-   * ``errmsg``: allocated error message including the filename on failure.
+   * ``stat`` is ``0`` on success and ``1`` if HDF5 cannot create or truncate
+     the file.
+   * ``errmsg`` is allocated on failure. See :ref:`error-handling` for
+     recovery and diagnostics.
    * ``mode``: optional supported writer mode; defaults to ``VTKHDF_STATIC``.
    * ``data_chunk_bytes``: optional positive ``int64`` target chunk
      size in bytes for point and cell data; defaults to ``128*1024`` (128 KiB).
 
    In MPI builds, all input arguments must match across the communicator.
-   Every rank receives the same ``stat`` and, on failure, the same ``errmsg``.
-   See :ref:`error-handling` for HDF5 diagnostics and fatal errors.
 
 .. method-doc::
 
@@ -80,8 +78,8 @@ For example, point indices ``3:8`` in one direction give cell indices
 ``3:7`` in that direction. In a singleton direction, points and cells use
 the same single index.
 
-Point and cell arrays use the following shapes, including all three spatial
-dimensions even for one- or two-dimensional grids:
+Use the following Fortran array shapes for point and cell data. Include all
+three spatial dimensions even for one- or two-dimensional grids.
 
 .. list-table::
    :header-rows: 1
@@ -94,15 +92,16 @@ dimensions even for one- or two-dimensional grids:
      - ``(ncomp,nx,ny,nz)``
 
 The supported numeric kinds are ``int8``, ``int32``, ``int64``, ``real32``,
-and ``real64`` from ``iso_fortran_env``. All writes to one dataset must have
+and ``real64`` from ``iso_fortran_env``. All writes to one named array must have
 the same type, kind, scalar/multicomponent interpretation, and component
 count. The component count must be positive.
 
 In Debug builds, unwritten point and cell data values default to quiet NaN
 for real kinds, making missing data distinguishable from a valid zero.
-In other builds, including Release, real datasets are not initialized;
-unwritten real values are unspecified. This avoids the cost of filling storage
-that the caller will overwrite. Integer values default to zero in every build.
+In other builds, including Release, the writer leaves real HDF5 datasets
+uninitialized, so unwritten real values are unspecified. This avoids the cost
+of filling storage that the caller will overwrite. Integer values default
+to zero in every build.
 NaN does not mark a location hidden
 (:ref:`see below <structured-hidden-locations>`).
 
@@ -124,7 +123,8 @@ Static Point and Cell Data
    call file%write_cell_data(name, array, array_origin [, write_bounds] [, attribute] [, handle])
    call file%write_point_data(name, array, array_origin [, write_bounds] [, attribute] [, handle])
 
-   Create a static dataset and write one rectangular region per calling rank.
+   Create a static point-data or cell-data array and write one rectangular
+   region per calling rank.
 
    * ``name``: input name.
      The writer may adjust the name in the file to follow naming conventions
@@ -140,43 +140,42 @@ Static Point and Cell Data
      the array's three spatial extents. If omitted, the entire array is written.
    * ``attribute``: optional character VTK role; see :doc:`common`.
    * ``handle``: optional output handle of the corresponding cell or point
-     data type, for subsequent writes to this dataset.
+     data type, for subsequent writes to the same named array.
 
    For example, with an actual array declared ``a(0:4,1,1)``,
    ``array_origin=[10,0,0]`` places ``a(0,1,1)`` at global index ``(10,0,0)``.
    A ``write_bounds`` selection from ``[11,0,0]`` to ``[13,0,0]`` writes
    ``a(1:3,1,1)``.
 
-   Each call by name creates a new dataset. Repeating the name creates
-   another dataset with a disambiguated name.
+   Each call by name creates a new HDF5 dataset. The writer disambiguates
+   repeated names.
 
 .. method-doc::
 
    call file%write_cell_data(cell_var, array, array_origin [, write_bounds])
    call file%write_point_data(point_var, array, array_origin [, write_bounds])
 
-   Write another region to the dataset identified by a handle. Placement and
+   Write another region of the data identified by the handle. Placement and
    array arguments have the same meaning as in the calls by name.
 
    Static point and cell data are supported in all structured writer modes.
-   These datasets may be created or written at any time after defining the
-   logical grid and before closing the file, including after the last step
-   has been finalized.
-   Their values apply to every step, including earlier steps. Further writes
-   through a static handle modify the same dataset for all steps; they do not
-   create temporal replacements.
+   You may write static data at any time after defining the logical grid and
+   before closing the file, including after finalizing the last step.
+   Further writes through a static handle update the same HDF5 dataset. The
+   updated values apply to every step, including earlier steps.
 
 Region Ownership and Collective Writes
 --------------------------------------
 
-Each rank may contribute different rectangular regions, and may contribute
-multiple regions to one dataset. No Cartesian arrangement of ranks is required.
-All ranks must make the same sequence of calls for the same datasets, with
+Each rank may contribute different rectangular regions and may contribute
+multiple regions to the same array. No Cartesian arrangement of ranks is
+required.
+All ranks must make the same sequence of calls for the same named arrays, with
 matching numeric and component characteristics. Ranks with fewer regions
 must therefore supply :ref:`empty contributions <structured-empty-regions>`
 to complete that sequence.
 
-For each dataset, the caller must supply data for every visible global point
+For each array, the caller must supply data for every visible global point
 or cell index exactly once. Hidden locations may be left unwritten. Overlapping
 writes are forbidden; shared boundary points must have one writer. This rule
 also applies to boundary-condition regions included in the global grid.
@@ -200,7 +199,7 @@ may then be nonempty.
 the global grid for an empty region. Use ``[0,0,0]``, even if zero lies outside
 the grid. The array must still have the correct numeric type, kind, and
 scalar/multicomponent interpretation, including the component count.
-An empty first call still creates the dataset and returns a valid handle
+An empty first call still creates the HDF5 dataset and returns a valid handle
 when requested.
 
 .. _structured-hidden-locations:
@@ -239,7 +238,7 @@ could be written as follows:
    call file%write_cell_data('vtkGhostType',ghost,array_origin=[0,0,0])
 
 Write the mask for every location whose visibility must be specified.
-Unwritten mask entries default to zero (visible). Other datasets may be left
+Unwritten mask entries default to zero (visible). Other arrays may be left
 unwritten at hidden locations. Unwritten real values are unspecified outside
 Debug builds; the mask determines visibility independently of those values.
 NaN values alone do not mark locations hidden.
@@ -257,7 +256,7 @@ Temporal Point and Cell Data
    cell_var = file%register_temporal_cell_data(name, mold [, attribute])
    point_var = file%register_temporal_point_data(name, mold [, attribute])
 
-   Register a time-dependent dataset and return its opaque handle.
+   Register temporal point or cell data under the given name and return a handle.
 
    * ``name``: input name.
      The writer may adjust the name in the file to follow naming conventions
@@ -283,10 +282,10 @@ the first time step starts. Placement is supplied on each write.
    call file%write_cell_data(cell_var, array, array_origin [, write_bounds])
    call file%write_point_data(point_var, array, array_origin [, write_bounds])
 
-   Write a region of the temporal dataset for the current time step. The
-   array and placement arguments have the same meaning as for static
-   datasets, and must match the registered numeric and component
-   characteristics. Multiple calls may assemble one complete dataset.
+   Write a region of point or cell data for the current time step. The array
+   and placement arguments have the same meaning as in static writes. The
+   values must match the registered numeric and component characteristics.
+   Multiple calls may assemble one complete array.
 
 .. method-doc::
 
@@ -294,8 +293,8 @@ the first time step starts. Placement is supplied on each write.
 
    Complete the current time step after all its temporal writes.
 
-Every registered point or cell dataset must be written in the first time step.
-In each subsequent step, the caller must either omit all writes to the dataset,
+Write each registered point-data or cell-data array in the first time step.
+In each subsequent step, the caller must either omit all writes to the array,
 reusing its previous complete value, or supply a complete replacement. An
 unwritten region in a replacement follows the build-dependent fill policy
 above rather than reusing the previous snapshot. All-empty collective writes
@@ -324,20 +323,23 @@ incremental point/cell writing rules.
 Example: Static Data with Halos
 -------------------------------
 
-After creating the file and defining a sufficiently large mesh, the following
-calls create a cell dataset and contribute two regions. The first array contains
-halos excluded by ``owned``:
+With the file open and the logical grid defined, this excerpt writes two
+regions of one static pressure array. The first call selects the owned interior
+of an array with halos. The second call reuses the handle and writes the whole
+array. The grid must cover both regions.
 
 .. code-block:: fortran
 
-   real(real64) :: pressure(0:5,0:4,1)
+   real(real64) :: pressure(0:5,0:4,1), next_pressure(2,3,1)
    integer(int32) :: owned(3,2)
    type(vtkhdf_cell_data_handle) :: pressure_var
 
+   pressure = 1.0_real64
+   next_pressure = 2.0_real64
    ! Interior subscripts (1:4,1:3,1) map to global indices (10:13,-2:0,0).
    owned(:,1) = [10,-2,0]
    owned(:,2) = [13,0,0]
-   call file%write_cell_data('Pressure',pressure, &
-       array_origin=[9,-3,0],write_bounds=owned,handle=pressure_var)
-   call file%write_cell_data(pressure_var,other_pressure, &
-       array_origin=other_origin,write_bounds=other_owned)
+
+   call file%write_cell_data('Pressure', pressure, &
+       array_origin=[9,-3,0], write_bounds=owned, handle=pressure_var)
+   call file%write_cell_data(pressure_var, next_pressure, array_origin=[14,-2,0])

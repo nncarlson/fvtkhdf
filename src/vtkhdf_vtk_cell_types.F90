@@ -39,7 +39,7 @@ module vtkhdf_vtk_cell_types
   integer(int8), parameter :: VTK_QUADRATIC_LINEAR_WEDGE = 31
   integer(int8), parameter :: VTK_BIQUADRATIC_QUADRATIC_WEDGE = 32
   integer(int8), parameter :: VTK_BIQUADRATIC_QUADRATIC_HEXAHEDRON = 33
-  integer(int8), parameter :: VTK_BIQUADRATIC_TRI_QUADRATIC_HEXAHEDRON = 34
+  integer(int8), parameter :: VTK_BIQUADRATIC_TRIANGLE = 34
   integer(int8), parameter :: VTK_QUADRATIC_POLYGON = 36
   integer(int8), parameter :: VTK_TRIQUADRATIC_PYRAMID = 37
 

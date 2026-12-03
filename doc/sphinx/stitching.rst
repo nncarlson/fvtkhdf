@@ -3,7 +3,7 @@ Parallel Stitching and Ghost Cells
 
 UnstructuredGrid files store each MPI rank's mesh as a separate partition.
 To produce a seamless visualization and support correct calculations across
-partition boundaries, additional point and cell arrays identify shared
+partition boundaries, additional point and cell data arrays identify shared
 entities and ghost copies. Without this information, rendering artifacts
 and incorrect results can occur. VTK and ParaView filters may use these
 arrays when processing the global mesh. Write them using the standard point

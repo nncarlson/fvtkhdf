@@ -8,7 +8,7 @@ These conventions also apply to the typed blocks of a :doc:`composite file
 <composite>` (MB or PDC); each block is a separate simple VTK dataset.
 
 The caller is responsible for supplying all required mesh and data writes,
-including complete coverage of datasets written in regions. Closing a file
+including complete coverage of arrays written in regions. Closing a file
 releases resources and finalizes any open time step; it does not certify that
 the output is complete.
 
@@ -42,8 +42,8 @@ Names and Handles
 
 Composite block names form a namespace within the composite file. Point, cell,
 and field data have separate namespaces within each simple VTK dataset,
-including each block of a composite. The following naming rules apply to both
-blocks and data arrays.
+including each block of a composite. The following naming rules apply to
+blocks and to data within each association.
 
 Names are trimmed; blank names are replaced by a default. The characters
 ``/``, ``.``, and space are replaced by underscores. Duplicate names, including
@@ -53,10 +53,10 @@ see. For reference, fVTKHDF records the trimmed input name, or the default
 for a blank name, in the ``fvInputName`` attribute on the HDF5 dataset or
 block group.
 
-Each write by name or temporal registration creates a new dataset.
-Repeating a name does not select an existing dataset. Where subsequent writes
-are supported, they identify the dataset by an opaque handle:
-``vtkhdf_cell_data_handle``, ``vtkhdf_point_data_handle``, or
+Each write by name or temporal registration creates a new HDF5 dataset, even
+if the name is repeated. Where subsequent writes are supported, use an opaque
+handle to identify the data. The handle types are
+``vtkhdf_cell_data_handle``, ``vtkhdf_point_data_handle``, and
 ``vtkhdf_field_data_handle``. These types are exported by the file-type
 modules. Store the returned handle and use it only with the standalone writer
 or composite block that created it.
@@ -74,8 +74,8 @@ designations, must have identical values on all ranks. Distributed arrays and
 placement arguments may differ as specified by the writer interface.
 For ``start_time_step``, only rank zero's time value is used.
 
-Field data has a distinct rule: all ranks supply arguments with matching type,
-kind, and shape, but only rank zero contributes values.
+Field data writes use only rank zero's values in the output. See
+:doc:`field_data` for the arguments every rank must supply.
 
 In serial builds, the same methods are used with the communicator argument
 omitted from ``create``. Always call ``close`` explicitly; automatic Fortran
@@ -86,30 +86,29 @@ finalization cannot perform collective cleanup.
 Error Handling
 --------------
 
-fVTKHDF returns an error status when the application can make a meaningful
-recovery decision. Currently, ``create`` does this when HDF5 cannot create the
-requested file. The application can try another path or continue without that
-output.
+A successful ``create`` returns ``stat=0`` and leaves ``errmsg`` unallocated.
+If HDF5 cannot create or truncate the file, ``create`` returns ``stat=1`` and
+allocates ``errmsg`` with a message that includes the filename. Common causes
+include a missing parent directory and insufficient permissions. The application
+can try another path or continue without that output.
+
+In MPI builds, every rank in the file communicator receives the same status
+and, on failure, the same message.
 
 Detected programming errors, such as invalid handles, incorrect array shapes,
 unsupported modes, or calls made out of order, are fatal. Unrecoverable library
 and I/O failures are also fatal. fVTKHDF reports a diagnostic and terminates with
 ``error stop`` in serial builds or calls ``MPI_Abort`` on ``MPI_COMM_WORLD`` in MPI
-builds. Handling fatal errors in the library keeps application code focused on
-the steps needed to write the output and on the failures it can recover from.
-
-When fVTKHDF can resolve a problem itself, it does so. For example, it normalizes
-names and makes them unique within their namespace. The application can continue
-without having to adjust a name and retry the operation.
+builds.
 
 On entry, fVTKHDF saves the current HDF5 error handler, sets it to null, and
 clears any existing entries on the current HDF5 error stack. Before returning,
 it restores the saved handler. On a fatal error, fVTKHDF prints its own
 diagnostic and any entries on the HDF5 error stack before terminating.
 
-When ``create`` returns a file-creation error, any HDF5 diagnostics produced on
-the calling rank remain on its current HDF5 error stack. The caller can inspect
-or print the stack before making another HDF5 call that clears it.
+When ``create`` returns a file-creation error, each rank retains any HDF5
+diagnostics it produced on its own error stack. The caller can inspect or
+print the stack before making another HDF5 call that clears it.
 
 Writer Modes and Time Stepping
 ------------------------------
@@ -139,9 +138,15 @@ In moving-mesh mode, point/cell data may be static or temporal.
 Static field data is supported in every writer mode.
 
 Static data is independent of time stepping and has the same value at every step.
-Temporal data must be registered before the first ``start_time_step`` call.
-Writes by handle then supply data for the current step. A step is completed
-by ``finalize_time_step``; starting another step or closing the file also
-finalizes an open step. Rules for required writes and reuse of omitted values
-depend on the data association and VTK dataset type and are specified in their
-reference chapters.
+
+Register temporal data before the first ``start_time_step`` call. Supply
+strictly increasing time values so VTK and ParaView can select steps by time.
+
+Complete the initial mesh by the end of the first step and write every
+registered temporal point-data or cell-data array during that step. Complete
+any mesh updates before writing temporal point or cell data for the step.
+You may omit temporal field data, which is empty until its first write.
+
+Call ``finalize_time_step`` to complete a step. Starting another step or closing
+the file also finalizes an open step. See the VTK dataset chapters for mesh
+ordering and reuse rules.

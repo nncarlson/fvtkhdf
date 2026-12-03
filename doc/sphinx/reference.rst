@@ -4,24 +4,16 @@ fVTKHDF User Manual
 
 fVTKHDF is a Fortran library for writing
 `VTKHDF <https://docs.vtk.org/en/latest/vtk_file_formats/vtkhdf_file_format/index.html>`_
-files for VTK and ParaView. VTKHDF is an HDF5-based format for scientific data
-storage and visualization.
-
-fVTKHDF is designed for MPI-parallel applications and uses parallel HDF5 for
-collective I/O. A serial build provides the same high-level writer interface.
+files for VTK and ParaView.
 
 .. _dataset-types-and-writers:
 
 Dataset Types and Writers
 -------------------------
 
-The VTKHDF format distinguishes *simple* VTK dataset types, such as ImageData
-and UnstructuredGrid, from *composite* types, such as MultiBlockDataSet and
-PartitionedDataSetCollection. Composite types contain collections of simple VTK
-datasets. Each simple VTK dataset has its own mesh and associated point, cell,
-and field data.
-
-Currently supported VTK dataset types:
+Each *simple* VTK dataset has its own mesh. A *composite* VTK dataset groups
+those datasets into blocks. All simple writers support cell and field data,
+and all except HyperTreeGrid support point data.
 
 * **ImageData, RectilinearGrid, and StructuredGrid**: logically rectangular
   grids. ImageData uses uniform spacing; RectilinearGrid is defined by the
@@ -37,21 +29,10 @@ Currently supported VTK dataset types:
   refinement.
 
 * **MultiBlockDataSet (MB) and PartitionedDataSetCollection (PDC)**:
-  two representations of a composite dataset containing simple blocks. Blocks
-  form a flat collection by default and can be organized into a hierarchy with
-  the shared assembly API. Each block selects its own mode; temporal blocks
-  share a common timeline.
-
-fVTKHDF provides a file writer for each supported VTK dataset type. Each
-writer is a Fortran derived type exported by its corresponding module.
-Writers for simple VTK datasets provide methods for defining the mesh and
-writing point, cell, and field data. Composite writers manage collections
-of simple VTK datasets. Both use the same :doc:`composite dataset API
-<composite>`, returning typed block pointers with the same mesh and data
-methods as the corresponding standalone writers. The owning file manages
-their lifecycle. Choose the MB or PDC file type according to the composite
-representation VTK's ``vtkHDFReader`` should produce. All subsequent writer
-operations are identical.
+  two representations of a composite VTK dataset containing simple blocks.
+  Blocks form a flat collection by default and can be organized into a hierarchy
+  with the shared assembly API. Each block selects its own mode; temporal
+  blocks share a common timeline.
 
 .. list-table::
    :header-rows: 1
@@ -59,30 +40,30 @@ operations are identical.
    * - VTK dataset type
      - File writer type
      - Module
-   * - ImageData
+   * - :doc:`ImageData <image>`
      - ``vtkhdf_image_file``
      - ``vtkhdf_image_file_type``
-   * - RectilinearGrid
+   * - :doc:`RectilinearGrid <rectilinear>`
      - ``vtkhdf_rectilinear_file``
      - ``vtkhdf_rectilinear_file_type``
-   * - StructuredGrid
+   * - :doc:`StructuredGrid <structured_grid>`
      - ``vtkhdf_structured_file``
      - ``vtkhdf_structured_file_type``
-   * - UnstructuredGrid
+   * - :doc:`UnstructuredGrid <unstructured>`
      - ``vtkhdf_unstructured_file``
      - ``vtkhdf_unstructured_file_type``
-   * - HyperTreeGrid
+   * - :doc:`HyperTreeGrid <hypertree>`
      - ``vtkhdf_hypertree_file``
      - ``vtkhdf_hypertree_file_type``
-   * - MultiBlockDataSet
+   * - :doc:`MultiBlockDataSet <composite>`
      - ``vtkhdf_mb_file``
      - ``vtkhdf_mb_file_type``
-   * - PartitionedDataSetCollection
+   * - :doc:`PartitionedDataSetCollection <composite>`
      - ``vtkhdf_pdc_file``
      - ``vtkhdf_pdc_file_type``
 
-The ``vtkhdf_vtk_cell_types`` module additionally provides VTK cell type
-integer codes relevant to UnstructuredGrid.
+The ``vtkhdf_vtk_cell_types`` module provides :doc:`VTK cell type codes
+<vtk_cell_types>` for UnstructuredGrid.
 
 Data and Writer Modes
 ---------------------
@@ -104,15 +85,13 @@ See :doc:`common` for mode definitions and shared conventions, and
 Reader Compatibility
 --------------------
 
-This library targets VTKHDF Version 2.8.
-Unless otherwise indicated, reader support targets ParaView 5.13 and later.
-Older releases may work, but compatibility is not guaranteed. Additional
-version requirements and known reader limitations are described in the
-individual VTK dataset chapters.
+Use the latest stable release of ParaView, or the latest stable VTK release
+if you read files directly.
 
-For best results, use the latest stable release of ParaView, or VTK when
-reading files directly. The VTKHDF reader in VTK is actively developed, with
-ongoing compatibility improvements and bug fixes.
+fVTKHDF writes VTKHDF version 2.8. Basic ImageData and UnstructuredGrid
+output works with ParaView 5.13 and later. VTK's reader support varies by
+VTK dataset type and feature. The dataset chapters document known version
+requirements, limitations, and workarounds.
 
 Parallel and Serial I/O
 -----------------------
@@ -129,12 +108,15 @@ same, except that file creation omits the communicator argument.
 Data Placement
 ~~~~~~~~~~~~~~
 
-UnstructuredGrid stores each MPI rank's mesh contribution as a separate
-partition, with its own points and cell connectivity. HyperTreeGrid likewise
-stores each rank's trees as a separate partition. Each structured writer
-assembles caller-owned rectangular regions into one global structured VTK
-dataset without recording rank partitions. The library performs no
-repartitioning or data redistribution.
+For UnstructuredGrid and HyperTreeGrid, each MPI rank contributes its local
+mesh. Ranks with no local mesh still participate in collective writes. See
+the empty-contribution arguments for :ref:`UnstructuredGrid
+<unstructured-empty-contributions>` and :ref:`HyperTreeGrid
+<hypertree-empty-contributions>`.
+
+Each structured writer assembles caller-owned rectangular regions into one
+global structured VTK dataset without recording rank partitions. The library
+performs no repartitioning or data redistribution.
 
 .. toctree::
    :hidden:
