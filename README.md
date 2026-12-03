@@ -31,23 +31,21 @@ required only for parallel builds.
   coordinates, respectively. RectilinearGrid and StructuredGrid support moving
   geometry; ImageData geometry remains fixed.
 
-* **UnstructuredGrid:** Meshes with arbitrary cell connectivity, including
+* **UnstructuredGrid:** Meshes with explicit cell connectivity, including
   moving geometry and changing topology. Each MPI rank supplies a separate
   mesh partition.
 
 * **HyperTreeGrid:** Tree-based adaptive mesh refinement on a rectilinear
   grid of root cells, including moving geometry, changing refinement, and
-  masked cells. Each MPI rank supplies a separate partition of the trees.
+  masked cells. The writer supports static and time-dependent material
+  interface data. Each MPI rank supplies a separate partition of the trees.
 
-* **MultiBlockDataSet and PartitionedDataSetCollection:** A flat collection of
+* **MultiBlockDataSet and PartitionedDataSetCollection:** A collection of
   ImageData, RectilinearGrid, StructuredGrid, UnstructuredGrid, and HyperTreeGrid
-  blocks in one file. Typed block pointers
-  provide each simple writer's mesh and data methods. Each block selects its
-  own mode, and all temporal blocks share a common timeline. Blocks form a flat
-  collection by default; assembly construction organizes them hierarchically
-  and allows multiple references to a block. The two file types share one composite API; choose
-  the file type according to the composite representation VTK's `vtkHDFReader`
-  (also used by ParaView) should produce. See the [composite dataset manual](doc/sphinx/composite.rst).
+  blocks in one file. Both file types share an API that provides typed block
+  pointers for mesh and data writes. Each block selects its own writer mode,
+  and all temporal blocks share a common timeline. An optional assembly can
+  organize blocks hierarchically and reference the same block more than once.
 
 All simple dataset writers support static and time-dependent cell and field
 data. All except HyperTreeGrid also support point data. Depending on the dataset
@@ -55,14 +53,14 @@ type, the mesh can remain fixed, move, or change topology between time steps.
 
 ## Reader Compatibility
 
-Unless otherwise indicated, reader support targets ParaView 5.13 and later.
-Older releases may work, but compatibility is not guaranteed. For best results,
-use the latest stable release of ParaView.
+Use the latest stable release of ParaView, or the latest stable VTK release
+if you read files directly. Basic ImageData and UnstructuredGrid output works
+with ParaView 5.13 and later.
 
 | Feature | Reader requirement |
 | --- | --- |
 | RectilinearGrid and StructuredGrid | ParaView 6.2+ (VTK 9.7+) |
-| HyperTreeGrid | ParaView 6.2+ (VTK 9.7+) |
+| HyperTreeGrid | ParaView 6.2+ (VTK 9.7+) for general use |
 | Dataset attribute designations (`Scalars`, `Vectors`, `Tensors`, `GlobalIds`, etc.) | ParaView 6.2+ (VTK 9.7+); older readers ignore these designations |
 
 See the [User Manual](https://fvtkhdf.readthedocs.io/page/reference.html) for
@@ -70,9 +68,10 @@ format-specific reader limitations and workarounds.
 
 ## Installation
 
-Select a Fortran 2018 compiler, CMake 3.28+, the HDF5 C library, and Python 3
-with `fypp`. The default build enables MPI and requires parallel HDF5 built
-with a compatible MPI installation.
+Select a Fortran 2018 compiler and a compatible C compiler. You also need
+CMake 3.28+, the HDF5 C library with development headers, and Python 3 with
+`fypp`. The default build enables MPI and requires parallel HDF5 built with a
+compatible MPI installation.
 
 ```bash
 git clone https://github.com/nncarlson/fvtkhdf
@@ -127,10 +126,10 @@ program quick_start
   call myfile%create("simple.vtkhdf", stat, errmsg, mode=VTKHDF_STATIC)
   if (stat /= 0) error stop errmsg
 
-  ! Write the mesh topology (Static Mesh)
+  ! Write the mesh
   call myfile%write_mesh(points, cnode, xcnode, types)
 
-  ! Write a data field
+  ! Write temperature as point data
   call myfile%write_point_data("Temperature", temperature)
 
   call myfile%close()
