@@ -53,8 +53,8 @@ The physical position at logical index ``(i,j,k)`` is
 
 A singleton axis has equal lower and upper point bounds. A two-dimensional
 XY grid, for example, may have point bounds ``[0,nx-1]``, ``[0,ny-1]``, and
-``[0,0]``. Its point arrays have spatial shape ``(nx,ny,1)`` and its cell arrays
-have spatial shape ``(nx-1,ny-1,1)``. Other choices of singleton axes are
+``[0,0]``. Use spatial shape ``(nx,ny,1)`` for point data and ``(nx-1,ny-1,1)``
+for cell data. Other choices of singleton axes are
 supported by the writer, subject to the reader constraints below. A single
 isolated point is not supported.
 
@@ -78,7 +78,7 @@ isolated point is not supported.
 Examples
 --------
 
-The following serial example defines an XY grid with eight by six points:
+This serial mesh-setup excerpt defines an XY grid with eight by six points.
 
 .. code-block:: fortran
 

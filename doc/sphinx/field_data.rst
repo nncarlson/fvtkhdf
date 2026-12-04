@@ -9,9 +9,9 @@ after file or block creation and before closing the file; temporal field data is
 written within its corresponding time step.
 
 In the signatures below, ``file`` denotes a standalone writer or a typed block
-pointer returned by a :doc:`composite file writer <composite>`. Field data belongs
-to that simple VTK dataset; the composite file itself has no field-data write
-interface.
+pointer returned by a :doc:`composite writer <composite>`. Write field data for
+composite output through an individual block pointer. Field data belongs to
+the simple VTK dataset represented by that block.
 See :ref:`dataset-types-and-writers` for the available standalone writer
 types and modules.
 
@@ -49,9 +49,9 @@ only for rank-1 arguments. It changes the grouping into components and tuples;
 it does not require three components or assign a geometric vector role.
 For a rank-2 argument, each Fortran column is one tuple.
 
-In MPI builds, all field data calls are collective. All ranks must supply
-matching argument types, kinds, and shapes. Only rank zero contributes the
-written values; values on other ranks are never referenced.
+In MPI builds, all field data calls are collective. For writes, all ranks
+must pass defined ``data`` arguments of the same type, kind, and shape and use
+the same ``as_vector`` setting. Only rank zero's values are written.
 
 .. note::
 
@@ -65,7 +65,7 @@ Static Field Data
 
    call file%write_field_data(name, data [, as_vector])
 
-   Write a complete static field dataset.
+   Write a complete static field-data value under the given name.
 
    * ``name``: input name.
      The writer may adjust the name in the file to follow naming conventions
@@ -74,8 +74,8 @@ Static Field Data
    * ``as_vector``: optional logical controlling rank-1 interpretation.
 
    Static field data is allowed in every writer mode. Each call creates a new
-   field, including when a name is repeated. No handle is returned, and writes
-   are not incremental.
+   HDF5 dataset, including when a name is repeated. No handle is returned, and
+   writes are not incremental.
 
    In a temporal file, the value applies to every step. It may be written
    before time stepping, during or between steps, or after the last step has
@@ -93,7 +93,7 @@ Temporal Field Data
 
    field_var = file%register_temporal_field_data(name, mold)
 
-   Register a time-dependent field dataset and return an opaque handle.
+   Register temporal field data under the given name and return an opaque handle.
 
    * ``name``: input name.
      The writer may adjust the name in the file to follow naming conventions
@@ -109,18 +109,18 @@ Temporal Field Data
 
    call file%write_field_data(field_var, data [, as_vector])
 
-   Write the complete value for the current time step to the registered field.
+   Write the complete field-data value for the current time step.
 
    * ``field_var``: handle returned by registration.
    * ``data``: scalar or array with the registered type and kind.
    * ``as_vector``: optional logical controlling rank-1 interpretation.
 
-   A time step must be open. Each field may be written at most once per step.
+   A time step must be open. Write at most once per handle per step.
    The rank, extents, and number of components may change between steps.
 
-If a field is omitted from a step, its most recently written value is reused.
-Before the first write, omission gives an empty field for that step. These
-rules are independent of the first-step requirements for point and cell data.
+If a field-data write is omitted from a step, the writer reuses the most recent
+value for that handle. Until the first write, the value is empty. These rules
+are independent of the first-step requirements for point and cell data.
 
 Example
 -------

@@ -7,10 +7,9 @@ corresponding to VTK cell type identifiers.
 These parameters are intended for use in the ``types`` argument of
 the UnstructuredGrid mesh-writing methods.
 
-The set of named parameters provided here is not intended to be
-exhaustive. In general, any VTK cell type code that is valid for
-``UnstructuredGrid`` may be used in the ``types`` array; fVTKHDF
-does not attempt to restrict or reinterpret these codes.
+The module provides constants for a subset of VTK cell types. You can pass
+other valid UnstructuredGrid cell type codes directly as ``int8``.
+Polyhedron cells (``VTK_POLYHEDRON``) are unsupported.
 
 The integer values are defined by VTK and are reproduced here for
 convenience. The authoritative definitions may be found in:
@@ -98,7 +97,7 @@ Quadratic and Higher-Order Cell Types
      - 32
    * - ``VTK_BIQUADRATIC_QUADRATIC_HEXAHEDRON``
      - 33
-   * - ``VTK_BIQUADRATIC_TRI_QUADRATIC_HEXAHEDRON``
+   * - ``VTK_BIQUADRATIC_TRIANGLE``
      - 34
    * - ``VTK_QUADRATIC_POLYGON``
      - 36

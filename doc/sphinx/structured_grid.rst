@@ -51,8 +51,9 @@ Mesh Data
 
    * ``points(3,nx,ny,nz)``: physical x, y, z coordinates, with all three
      spatial dimensions present even for 1D or 2D. Accepted kinds are
-     ``real32`` and ``real64``. The first call creates the coordinate dataset
-     with the supplied kind, including when some contributions are empty.
+     ``real32`` and ``real64``. The first call creates the HDF5 dataset for
+     the coordinates with the supplied kind, including when some contributions
+     are empty.
      All ranks and all subsequent calls must use that same kind.
    * ``array_origin(3)``: global logical point indices corresponding to the
      first spatial element of ``points``; kind ``int32``.
