@@ -84,6 +84,14 @@ add_compile_options(
   "$<$<AND:$<NOT:$<BOOL:${ENABLE_STD_MOD_PROC_NAME}>>,$<COMPILE_LANG_AND_ID:Fortran,Intel,IntelLLVM>>:SHELL:-assume nostd_mod_proc_name>"
 )
 
+# LFortran needs separate compilation to export INTENT(OUT) reset helpers
+# from shared libraries.
+add_compile_options(
+  "$<$<COMPILE_LANG_AND_ID:Fortran,LFortran>:--std=f23;--no-implicit-typing;--no-implicit-arg-casting>"
+  "$<$<COMPILE_LANG_AND_ID:Fortran,LFortran>:--separate-compilation>"
+)
+add_link_options("$<$<LINK_LANG_AND_ID:Fortran,LFortran>:--separate-compilation>")
+
 # Compiler Bug Workarounds
 if(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
   add_compile_definitions(INTEL_BUG20240327)
